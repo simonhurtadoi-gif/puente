@@ -8,16 +8,27 @@ proposes how the columns map, a human approves, and deterministic code does the 
 
 ## The problem
 
-At a music festival where I worked with data, the warehouse had separate unique IDs
-for people, events, orders and tickets. A second ticketing platform exported the same
-kind of information with a completely different structure.
+I worked with data at a music promoter that started with a single festival and now
+also runs other festivals and events. The main festival sold through a ticketing
+platform that was connected to a data architecture built in Salesforce, with separate
+unique IDs for people, events, orders and tickets. Another festival, for various
+reasons, ended up selling through a different platform, which exported the same kind
+of information with a completely different structure.
 
-Loading it meant creating the event IDs first, then matching or creating each person,
+This matters because many companies keep their customer data in a CRM and work from
+it: email marketing, social media campaigns, new contacts and sales dashboards. A
+source that is not integrated has to be looked at on its own, so KPIs across events
+become very hard to build. Any promoter with more than one ticketing platform in its
+portfolio can end up here.
+
+Loading that second export meant creating the event IDs first, then matching or creating each person,
 then the orders, then the tickets, re-uploading at every step. It ended as a
 provisional FTP load into a side table of the email marketing tool, invisible to the
 customer data platform and to the dashboards.
 
 The hard part was not an API. It was two data architectures that do not line up.
+Puente works on that part: it does not connect to Salesforce or any other system, it
+prepares the files to load.
 
 All data in this repository is synthetic, and person names are invented words.
 
@@ -39,8 +50,12 @@ Copy-Item .env.example .env    # then paste your key after ANTHROPIC_API_KEY=
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-**3. In the browser:** tick *Use the sample export*, propose the mapping, review it,
-approve it, run, and download the load files and the report.
+**3. In the browser:** tick *Use the sample export*, propose the mapping, review it
+and the category translations, approve, run, and download the load files and the report.
+
+To try a second platform with another structure, upload
+`data/source/ticketera_c_export.csv` instead. It also asks you to translate unknown
+category words and to decide the events the rules cannot settle.
 
 ![Reviewing the proposed mapping](docs/app-review.jpg)
 
@@ -56,6 +71,10 @@ $env:PYTHONPATH="src"
 .\.venv\Scripts\python.exe eval\evaluate.py                   # measure against the correct answers
 .\.venv\Scripts\python.exe eval\stress.py                     # returning customers with changed contacts
 .\.venv\Scripts\python.exe -m pytest -q
+
+# the second platform, kept in its own output folder
+.\.venv\Scripts\python.exe -m puente.run --source data/source/ticketera_c_export.csv --source-system ticketera_c --output output/ticketera_c --approve-mapping
+.\.venv\Scripts\python.exe eval\evaluate.py ticketera_c
 ```
 
 ## Architecture
@@ -64,6 +83,7 @@ $env:PYTHONPATH="src"
 CSV export
   -> profile      type, examples, empty rate and formats of each column
   -> mapping      model proposes column -> target field, with confidence and reason
+  -> values       category words -> allowed values; a model only for unknown words
   -> HUMAN        reviews, edits and approves
   -> normalize    emails, phones, names, dates, prices, categories
   -> keys         load order computed from the foreign keys in the schema
@@ -77,7 +97,7 @@ CSV export
 | --- | --- |
 | `src/puente/profile.py` | Describes the source columns |
 | `src/puente/llm.py` | The only place that calls a model: cache, log, checked JSON |
-| `src/puente/mapping.py` | Mapping proposal |
+| `src/puente/mapping.py`, `values.py` | Proposals: column mapping and category translations |
 | `src/puente/normalize.py`, `records.py` | Cleaning, and reading the CSV through the mapping |
 | `src/puente/keys.py` | Topological sort of the schema |
 | `src/puente/events.py`, `people.py`, `resolve.py` | Matching |
@@ -88,8 +108,10 @@ CSV export
 
 ## Design decisions
 
-- **A model only where meaning has to be understood:** proposing the mapping and
-  judging doubtful person matches. IDs, key order, joins and counts are plain code.
+- **A model only where meaning has to be understood:** proposing the mapping,
+  translating category words the rules do not know, and judging doubtful person matches. IDs, key order, joins and counts are plain code.
+- **What the rules cannot settle goes to a person.** An event with a taken date and
+  venue but another artist is held back until someone picks the event or says it is new.
 - **Nothing is built from an unapproved mapping.** In the app, changing a choice after
   approving revokes the approval.
 - **The load order comes from the schema.** `keys.py` sorts the foreign keys. A broken
@@ -104,7 +126,8 @@ CSV export
 ### What is sent to the model
 
 The mapping call receives the target schema and a column profile, which includes a few
-example values and the values of low-variety columns. The matching call receives the
+example values and the values of low-variety columns. The translation call receives the
+category words of a column. The matching call receives the
 contact details of a doubtful buyer and of the candidate records. With real data both
 are personal data.
 
@@ -126,6 +149,24 @@ it are the ones the rules handle. Nobody in it changed both email and phone, and
 are no typos. Expect lower numbers on real data. These figures also say nothing about
 the choices made by convention, listed below.
 
+### A second platform
+
+`ticketera_c` is another invented export: English headers, split names, other formats
+and category words, and a festival the warehouse has never seen. 1,065 rows.
+
+| Measure | First try | After the fixes |
+| --- | --- | --- |
+| Tickets built, rules only | 0 of 1,055 | 724 of 1,055 |
+| Tickets built after 6 human event decisions | n/a | 1,055 of 1,055 |
+| New events (4 true) | 8 proposed | 4 proposed |
+| Precision and recall of existing people | 427 of 427 rows | 427 of 427 rows |
+| New people grouped exactly right | 283 of 283 | 283 of 283 |
+| Columns mapped exactly right | 17 of 18 | 17 of 18 |
+
+This is not an independent test: the file was written with knowledge of the code, and
+the fixes were made after seeing it fail. It shows what broke and that it is repaired,
+not how a third platform would do.
+
 ## What failed
 
 - **Channel did not fit the model.** In 336 of 1,100 orders, tickets of the same order
@@ -143,14 +184,21 @@ the choices made by convention, listed below.
   rules do all the useful work.
 - **The stress test caught my own bug:** the first version of the new rule found only
   48 of 100 cases because of how Gmail dots were compared.
+- **The second platform loaded nothing at first.** Category words were fixed lists in
+  code, a time with seconds was unreadable, one venue written two ways doubled the new
+  events, and the city column was mapped and then silently ignored. Translations are
+  now proposed and approved, and any mapped field that is not loaded is named.
 - **A metric was wrong before the code was.** The first duplicate measurement said 12
   of 21 because it required removing a particular copy of two identical rows.
 
 ## Limitations
 
-- The category words (`Anticipada`, `Devuelto`, `Taquilla`...) are fixed rules for this
-  platform. Other words would hold those rows back until added.
-- The target has no app channel, so `App` is loaded as `web`.
+- Only comma-separated CSV files are read: no `.xlsx`, no semicolons.
+- For a series the warehouse does not know, the whole title becomes the event name and
+  artist, and the series stays empty. Check new events before loading.
+- A venue whose words are all contained in another (of at least two words) counts as
+  the same place, which could confuse two rooms of one building on the same night.
+- The target has no app channel, so the rules load `App` as `web`.
 - The first word of a name is taken as the first name.
 - A new kind of object in the schema would be ordered automatically, but needs its own
   builder.
@@ -161,8 +209,7 @@ the choices made by convention, listed below.
 1. Test on a real export with labelled matches.
 2. Give the matching model evidence the rules cannot weigh, such as purchase history,
    and remove the step if it still does not help.
-3. Propose the category translations with the mapping, so a new platform needs
-   approval instead of code.
+3. Propose series and artist for new events, for a person to approve.
 4. Let the target model keep the channel per ticket.
 
 ---

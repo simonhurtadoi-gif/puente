@@ -133,8 +133,8 @@ def build_individuals(context):
             "last_name": named["last_name"],
             "email": next((r["email"] for r in latest if r["email"]), ""),
             "phone": next((r["phone"] for r in latest if r["phone"]), ""),
-            "birth_year": "",
-            "city": "",
+            "birth_year": next((r["birth_year"] for r in latest if r["birth_year"]), ""),
+            "city": next((r["city"] for r in latest if r["city"]), ""),
         })
     context["individual_ids"] = ids
     return rows

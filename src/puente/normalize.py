@@ -109,9 +109,9 @@ def parse_date(value):
 
 
 def parse_datetime(value):
-    """Read DD/MM/YYYY HH:MM or YYYY-MM-DD HH:MM and return YYYY-MM-DD HH:MM."""
-    return _parse(value, ("%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%Y-%m-%d %H:%M"),
-                  "%Y-%m-%d %H:%M")
+    """Read a day-first or ISO date and time, with or without seconds."""
+    formats = ("%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%Y-%m-%d %H:%M")
+    return _parse(value, formats + tuple(f + ":%S" for f in formats), "%Y-%m-%d %H:%M")
 
 
 def _parse(value, input_formats, output_format):
@@ -121,6 +121,18 @@ def _parse(value, input_formats, output_format):
             return datetime.strptime(text, input_format).strftime(output_format)
         except ValueError:
             continue
+    return None
+
+
+def normalize_city(value):
+    text = " ".join((value or "").split())
+    return fix_case(text) or None
+
+
+def normalize_birth_year(value):
+    text = (value or "").strip()
+    if re.fullmatch(r"\d{4}", text) and 1900 <= int(text) <= datetime.now().year:
+        return text
     return None
 
 

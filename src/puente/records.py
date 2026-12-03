@@ -28,6 +28,28 @@ def column_for(mapping, field):
     return columns[0] if columns else None
 
 
+LOADED_FIELDS = {
+    "individuals.first_name", "individuals.last_name", "individuals.email",
+    "individuals.phone", "individuals.city", "individuals.birth_year",
+    "events.event_name", "events.event_date", "events.venue",
+    "orders.source_order_ref", "orders.order_datetime", "orders.channel",
+    "tickets.source_ticket_ref", "tickets.ticket_type", "tickets.price_eur",
+    "tickets.status", "tickets.attendee_name",
+}
+# Read out of the event name when the same column fills both.
+FROM_EVENT_NAME = {"events.series", "events.artist"}
+
+
+def fields_not_loaded(mapping):
+    """Mapped fields whose values the pipeline would ignore. They must be reported."""
+    ignored = []
+    for m in mapping["mappings"]:
+        derived = FROM_EVENT_NAME if "events.event_name" in m["target_fields"] else set()
+        ignored += [f"{m['source_column']} -> {field}" for field in m["target_fields"]
+                    if field not in LOADED_FIELDS | derived]
+    return ignored
+
+
 def load_records(mapping, source=DEFAULT_SOURCE):
     """Return one cleaned record per source row, in file order."""
     _, rows = read_rows(source)
@@ -44,6 +66,13 @@ def load_records(mapping, source=DEFAULT_SOURCE):
     # One column may hold the full name, or two columns may hold each part.
     same_column = column_for(mapping, "individuals.first_name") == column_for(
         mapping, "individuals.last_name")
+
+    city, birth_year = (reader(f"individuals.{f}") for f in ("city", "birth_year"))
+
+    def category(field, value, rule):
+        """Use the approved translations if there are any, otherwise the fixed rules."""
+        approved = mapping.get("value_translations", {}).get(field)
+        return rule(value) if approved is None else approved.get(value.strip())
 
     order_ref, order_datetime, channel = (
         reader(f"orders.{f}") for f in ("source_order_ref", "order_datetime", "channel"))
@@ -68,16 +97,19 @@ def load_records(mapping, source=DEFAULT_SOURCE):
             "email": n.normalize_email(email(row)),
             "email_key": n.email_key(email(row)),
             "phone": n.normalize_phone(phone(row)),
+            "city": n.normalize_city(city(row)),
+            "birth_year": n.normalize_birth_year(birth_year(row)),
             "event_text": " ".join(event_name(row).split()),
             "event_date": n.parse_date(event_date(row)),
             "venue": " ".join(venue(row).split()),
             "order_ref": order_ref(row).strip(),
             "order_datetime": n.parse_datetime(order_datetime(row)),
-            "channel": n.normalize_channel(channel(row)),
+            "channel": category("orders.channel", channel(row), n.normalize_channel),
             "ticket_ref": ticket_ref(row).strip(),
-            "ticket_type": n.normalize_ticket_type(ticket_type(row)),
+            "ticket_type": category("tickets.ticket_type", ticket_type(row),
+                                    n.normalize_ticket_type),
             "price": n.parse_price(price(row)),
-            "status": n.normalize_status(status(row)),
+            "status": category("tickets.status", status(row), n.normalize_status),
             "attendee_name": n.full_name(attendee(row)),
             "raw": row,
         })

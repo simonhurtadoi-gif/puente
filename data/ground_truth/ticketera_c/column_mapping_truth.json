@@ -1,0 +1,20 @@
+{
+  "Booking Ref": "orders.source_order_ref",
+  "Booked At": "orders.order_datetime",
+  "First Name": "individuals.first_name",
+  "Surname": "individuals.last_name",
+  "E-mail": "individuals.email",
+  "Mobile": "individuals.phone",
+  "City": "individuals.city",
+  "Show": "events.event_name",
+  "Show Date": "events.event_date",
+  "Location": "events.venue",
+  "Admission": "tickets.ticket_type",
+  "Amount": "tickets.price_eur",
+  "Currency": "NO TARGET FIELD",
+  "Ticket Holder": "tickets.attendee_name",
+  "Payment State": "tickets.status",
+  "Barcode": "tickets.source_ticket_ref",
+  "Sales Point": "orders.channel",
+  "Marketing Opt-in": "NO TARGET FIELD"
+}

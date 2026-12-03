@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from puente import llm
+from puente import llm, values
 from puente.profile import DEFAULT_SOURCE, profile_csv
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -111,10 +111,14 @@ def propose_mapping(source=DEFAULT_SOURCE, client=None):
     schema = json.loads(SCHEMA_FILE.read_text(encoding="utf-8"))
     profile = profile_csv(source)
     columns = [c["name"] for c in profile["columns"]]
+    # The field descriptions already list the allowed values; values.py handles them.
+    described = {**schema, "objects": {
+        name: {k: v for k, v in obj.items() if k != "allowed_values"}
+        for name, obj in schema["objects"].items()}}
     targets = mappable_fields(schema)
 
     prompt = (
-        "TARGET SCHEMA\n" + json.dumps(schema, ensure_ascii=False, indent=2)
+        "TARGET SCHEMA\n" + json.dumps(described, ensure_ascii=False, indent=2)
         + "\n\nSOURCE PROFILE\n" + json.dumps(profile, ensure_ascii=False, indent=2)
     )
     answer = llm.call_json(
@@ -143,6 +147,12 @@ def print_proposal(proposal):
         print(f"\n{m['source_column']}  ->  {target}   [{m['confidence']:.2f}]")
         print(f"   transform: {m['transformation']}")
         print(f"   reason:    {m['reason']}")
+    if proposal.get("value_proposals"):
+        print("\nCategory values:")
+        for v in proposal["value_proposals"]:
+            print(f"   {v['source_column']}: {v['source_value']!r} -> "
+                  f"{v['target_value'] or '(unresolved)'}   "
+                  f"[{v['decided_by']}, {v['confidence']:.2f}] {v['reason']}")
     print("\nTarget fields with no source column:")
     for field in proposal["target_fields_without_source"]:
         print(f"   {field}")
@@ -150,7 +160,7 @@ def print_proposal(proposal):
 
 def main():
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
-    proposal = propose_mapping(source)
+    proposal = values.add_to(propose_mapping(source), source)
     print_proposal(proposal)
     OUTPUT.parent.mkdir(exist_ok=True)
     OUTPUT.write_text(json.dumps(proposal, ensure_ascii=False, indent=2), encoding="utf-8")

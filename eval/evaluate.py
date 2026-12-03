@@ -4,7 +4,8 @@ Measure the pipeline's output against the correct answers.
 This is the only code allowed to read data/ground_truth.
 It measures the column mapping, the event matching and the person matching.
 
-Run:  python eval/evaluate.py
+Run:  python eval/evaluate.py              (platform B)
+      python eval/evaluate.py ticketera_c  (outputs in output/ticketera_c)
 """
 
 import csv
@@ -122,7 +123,7 @@ def evaluate_events(resolution, truth):
     right = 0
     for row in truth:
         group = predicted[int(row["source_row_number"])]
-        answer = group["event_id"] if group["method"] == "existing" else stands_for.get(group["key"])
+        answer = group["event_id"] or stands_for.get(group["key"])
         right += answer == row["true_event"]
     true_new = {r["true_event"] for r in truth if r["true_event"].startswith("NEW")}
     return {"rows_right": right, "rows": len(truth),
@@ -258,7 +259,18 @@ def print_duplicates_report():
     print(f"Rows removed that were not duplicates: {sum((got - true).values())}")
 
 
+def use_platform(name):
+    """Point at the files of another test platform, e.g. ticketera_c."""
+    global PROPOSAL, RESOLUTION, RUN_SUMMARY, MAPPING_TRUTH, ROW_TRUTH
+    output, truth = ROOT / "output" / name, ROOT / "data" / "ground_truth" / name
+    PROPOSAL, RESOLUTION = output / PROPOSAL.name, output / RESOLUTION.name
+    RUN_SUMMARY = output / RUN_SUMMARY.name
+    MAPPING_TRUTH, ROW_TRUTH = truth / MAPPING_TRUTH.name, truth / ROW_TRUTH.name
+
+
 def main():
+    if len(sys.argv) > 1:
+        use_platform(sys.argv[1])
     if not PROPOSAL.exists():
         sys.exit(f"{PROPOSAL} not found. Run the mapping step first (puente.mapping).")
     proposal = json.loads(PROPOSAL.read_text(encoding="utf-8"))

@@ -5,13 +5,15 @@ Write the human-readable report of a run.
 from collections import Counter
 
 from puente import normalize as n
+from puente.records import fields_not_loaded
 
 MAX_LISTED = 10
 
 
 def table(header, rows):
     lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
-    lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
+    # A "|" inside a value, such as an event title, must not start a new column.
+    lines += ["| " + " | ".join(str(c).replace("|", "\\|") for c in row) + " |" for row in rows]
     return "\n".join(lines)
 
 
@@ -76,6 +78,10 @@ def write_report(records, built, mapping, checks, warehouse, source_name):
     review, changes = review_list(built), contact_changes(built, warehouse)
     rules = Counter(c["rule"] for c in built["channel_conflicts"])
     unmapped = [m for m in mapping["mappings"] if not m["target_fields"]]
+    ignored = fields_not_loaded(mapping)
+    translated = [[field, word, value]
+                  for field, words in mapping.get("value_translations", {}).items()
+                  for word, value in words.items()]
 
     if not ok:
         status = "NOT ready to load: validation failed"
@@ -101,7 +107,8 @@ def write_report(records, built, mapping, checks, warehouse, source_name):
         f"- Buyers matched to existing individuals: {matched_people} "
         "(" + ", ".join(f"by {m}: {c}" for m, c in s["buyers_by_decision"].items()
                         if m in ("email", "phone", "model")) + ")",
-        f"- Existing events matched: {s['events_by_decision'].get('existing', 0)}",
+        f"- Existing events matched: {s['events_by_decision'].get('existing', 0)} by the "
+        f"rules, {s['events_by_decision'].get('human', 0)} decided by a human",
         f"- Existing individuals with a new email or phone: {len(changes)}. "
         "Their records were not changed; see `contact_changes.csv`.",
         "## New events",
@@ -131,8 +138,12 @@ def write_report(records, built, mapping, checks, warehouse, source_name):
         "\n".join(f"- {m['source_column']}: {m['reason']}" for m in unmapped) or "- none",
         "Target fields with no source column: "
         + (", ".join(mapping["target_fields_without_source"]) or "none"),
+        "Mapped, but NOT loaded by this version: " + (", ".join(ignored) or "none"),
+        "## Category values",
+        table(["Target field", "Source word", "Loaded as"], translated)
+        if translated else "Translated by the fixed rules in code.",
         "## Assumptions",
-        "- Sales channel 'App' is loaded as `web`: the target model has no app channel.\n"
+        "- The target has no app channel; check how any app sales were translated.\n"
         "- Dates are read day first.\n"
         "- An order with mixed channels takes the most frequent one, or the first row's on a tie.\n"
         "- New event names are generated as 'Series Year · Artist'.",

@@ -39,6 +39,7 @@
         "source_system": "string, ticketing platform the order came from",
         "source_order_ref": "string, order number in the source system"
       },
+      "allowed_values": {"channel": ["web", "box_office", "partner"]},
       "foreign_keys": {
         "individual_id": "individuals.individual_id"
       }
@@ -56,6 +57,10 @@
         "price_eur": "decimal with dot, e.g. 25.00",
         "status": "string: valid, refunded",
         "source_ticket_ref": "string, ticket code in the source system"
+      },
+      "allowed_values": {
+        "ticket_type": ["general", "early_bird", "vip"],
+        "status": ["valid", "refunded"]
       },
       "foreign_keys": {
         "order_id": "orders.order_id",

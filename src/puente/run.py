@@ -14,7 +14,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from puente import build, keys, mapping, records, report, resolve, validate
+from puente import build, keys, mapping, records, report, resolve, validate, values
 from puente.profile import DEFAULT_SOURCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +31,18 @@ def write_csv(path, rows, header=None):
         writer.writerows(rows)
 
 
-def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=OUTPUT, client=None):
+def open_events(resolution, warehouse):
+    """Unresolved events that a human can settle, with their candidates."""
+    names = {e["event_id"]: e["event_name"] for e in warehouse["events"]}
+    return [{"decision_key": e["decision_key"], "event_date": e["event_date"],
+             "source_names": e["source_names"], "rows": len(e["rows"]),
+             "reason": e["reason"],
+             "candidates": [{"event_id": i, "event_name": names[i]} for i in e["candidates"]]}
+            for e in resolution["events"] if e["candidates"]]
+
+
+def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=OUTPUT,
+                 client=None, event_decisions=None):
     """Build, validate and write everything. Returns the summary of the run."""
     if not approved_mapping["approved"]:
         raise ValueError("the mapping has not been approved")
@@ -39,13 +50,15 @@ def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=O
     schema = keys.load_schema()
     warehouse = build.load_warehouse(schema, TARGET)
     source_records = records.load_records(approved_mapping, source)
-    resolution = resolve.resolve(source, client=client, mapping=approved_mapping)
+    resolution = resolve.resolve(source, client=client, mapping=approved_mapping,
+                                 event_decisions=event_decisions)
     built = build.build(schema, source_records, resolution, warehouse, source_system)
     checks = validate.validate(schema, source_records, built, warehouse)
     text = report.write_report(source_records, built, approved_mapping, checks,
                                warehouse, source.name)
     result = report.summary(source_records, built, approved_mapping, checks)
     result["ready_to_load"] = result["checks_passed"] == result["checks_total"]
+    result["open_events"] = open_events(resolution, warehouse)
 
     output.mkdir(parents=True, exist_ok=True)
     load_folder = output / "load"
@@ -83,14 +96,20 @@ def main():
     parser.add_argument("--source", default=DEFAULT_SOURCE, type=Path)
     parser.add_argument("--approve-mapping", action="store_true",
                         help="I have reviewed output/mapping_proposal.json and approve it")
+    parser.add_argument("--source-system", default=SOURCE_SYSTEM)
+    parser.add_argument("--output", default=OUTPUT, type=Path)
+    parser.add_argument("--event-decisions", type=Path,
+                        help="JSON file: {decision_key: event_id or 'new'}")
     args = parser.parse_args()
 
-    if not records.MAPPING_FILE.exists():
+    mapping_file = args.output / records.MAPPING_FILE.name
+    proposal = records.load_mapping(mapping_file) if mapping_file.exists() else None
+    if proposal is None:
         proposal = mapping.propose_mapping(args.source)
-        OUTPUT.mkdir(exist_ok=True)
-        records.MAPPING_FILE.write_text(
-            json.dumps(proposal, ensure_ascii=False, indent=2), encoding="utf-8")
-    proposal = records.load_mapping()
+    if "value_translations" not in proposal and proposal["source_file"] == args.source.name:
+        proposal = values.add_to(proposal, args.source)
+    args.output.mkdir(parents=True, exist_ok=True)
+    mapping_file.write_text(json.dumps(proposal, ensure_ascii=False, indent=2), encoding="utf-8")
     if proposal["source_file"] != args.source.name:
         sys.exit(f"The mapping was made for {proposal['source_file']}. Run puente.mapping "
                  f"on {args.source.name} first.")
@@ -101,13 +120,19 @@ def main():
         sys.exit("\nNothing was built. Review the mapping above, then run again with "
                  "--approve-mapping.")
 
-    result = run_pipeline(args.source, proposal)
-    print((OUTPUT / "report.md").read_text(encoding="utf-8").split("## Worth a human look")[0])
+    decisions = (json.loads(args.event_decisions.read_text(encoding="utf-8"))
+                 if args.event_decisions else None)
+    result = run_pipeline(args.source, proposal, args.source_system, args.output,
+                          event_decisions=decisions)
+    print((args.output / "report.md").read_text(encoding="utf-8").split("## Worth a human look")[0])
     print(f"Checks passed: {result['checks_passed']} of {result['checks_total']}")
-    print(f"Full report: {OUTPUT / 'report.md'}")
+    for event in result["open_events"]:
+        ids = ", ".join(c["event_id"] for c in event["candidates"])
+        print(f"Open event ({event['rows']} rows): {event['decision_key']!r}  candidates: {ids}")
+    print(f"Full report: {args.output / 'report.md'}")
     if not result["ready_to_load"]:
         sys.exit("Validation failed: no load files were written.")
-    print(f"Load files: {OUTPUT / 'load'}")
+    print(f"Load files: {args.output / 'load'}")
 
 
 if __name__ == "__main__":
