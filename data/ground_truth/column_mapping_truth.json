@@ -1,0 +1,17 @@
+{
+  "Nº Pedido": "orders.source_order_ref",
+  "Fecha compra": "orders.order_datetime",
+  "Nombre comprador": "individuals.first_name + individuals.last_name (split needed)",
+  "Email": "individuals.email",
+  "Teléfono": "individuals.phone",
+  "Evento": "events.event_name (used to match artist / series)",
+  "Fecha evento": "events.event_date",
+  "Recinto": "events.venue",
+  "Tipo entrada": "tickets.ticket_type (General->general, Anticipada->early_bird, VIP->vip)",
+  "Precio": "tickets.price_eur (convert '25,00 €' -> 25.00)",
+  "Nombre asistente": "tickets.attendee_name",
+  "Estado": "tickets.status (Pagado->valid, Devuelto->refunded)",
+  "Código entrada": "tickets.source_ticket_ref",
+  "Canal": "orders.channel (Web/App->web, Taquilla->box_office)",
+  "Acepta newsletter": "NO TARGET FIELD (should be flagged as unmapped, not invented)"
+}

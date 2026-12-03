@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Personal working notes: kept on this computer, never published
+CLAUDE.md
+PLAN.md
+NOTES.md
+
+# Generated files (includes the LLM cache)
+output/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Streamlit secrets
+.streamlit/secrets.toml

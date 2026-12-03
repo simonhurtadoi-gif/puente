@@ -1,0 +1,4 @@
+anthropic        # model calls
+python-dotenv    # reads ANTHROPIC_API_KEY from .env
+streamlit        # UI (also installs pandas)
+pytest           # tests

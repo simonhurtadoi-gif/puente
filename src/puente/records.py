@@ -1,0 +1,84 @@
+"""
+Read the source export through the proposed mapping and clean its values.
+
+Source column names are never written here: they come from the mapping.
+"""
+
+import json
+from pathlib import Path
+
+from puente import normalize as n
+from puente.profile import DEFAULT_SOURCE, read_rows
+
+ROOT = Path(__file__).resolve().parents[2]
+MAPPING_FILE = ROOT / "output" / "mapping_proposal.json"
+
+
+def load_mapping(path=MAPPING_FILE):
+    if not Path(path).exists():
+        raise SystemExit(f"{path} not found. Run the mapping step first (puente.mapping).")
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def column_for(mapping, field):
+    """Return the source column that fills a target field, or None."""
+    columns = [m["source_column"] for m in mapping["mappings"] if field in m["target_fields"]]
+    if len(columns) > 1:
+        raise ValueError(f"{field} is filled by several columns: {columns}")
+    return columns[0] if columns else None
+
+
+def load_records(mapping, source=DEFAULT_SOURCE):
+    """Return one cleaned record per source row, in file order."""
+    _, rows = read_rows(source)
+
+    def reader(field):
+        column = column_for(mapping, field)
+        return lambda row: (row[column] or "") if column else ""
+
+    first, email, phone = (reader(f"individuals.{f}") for f in ("first_name", "email", "phone"))
+    last = reader("individuals.last_name")
+    event_name, event_date, venue = (
+        reader(f"events.{f}") for f in ("event_name", "event_date", "venue"))
+
+    # One column may hold the full name, or two columns may hold each part.
+    same_column = column_for(mapping, "individuals.first_name") == column_for(
+        mapping, "individuals.last_name")
+
+    order_ref, order_datetime, channel = (
+        reader(f"orders.{f}") for f in ("source_order_ref", "order_datetime", "channel"))
+    ticket_ref, ticket_type, price, status, attendee = (
+        reader(f"tickets.{f}") for f in
+        ("source_ticket_ref", "ticket_type", "price_eur", "status", "attendee_name"))
+
+    records = []
+    for index, row in enumerate(rows):
+        if same_column:
+            name = first(row)
+            parts = n.split_name(name) or ("", "")
+        else:
+            name = f"{first(row)} {last(row)}"
+            parts = (n.fix_case(first(row).strip()), n.fix_case(last(row).strip()))
+        records.append({
+            "row": index,
+            "name": n.full_name(name),
+            "first_name": parts[0],
+            "last_name": parts[1],
+            "name_key": n.name_key(name),
+            "email": n.normalize_email(email(row)),
+            "email_key": n.email_key(email(row)),
+            "phone": n.normalize_phone(phone(row)),
+            "event_text": " ".join(event_name(row).split()),
+            "event_date": n.parse_date(event_date(row)),
+            "venue": " ".join(venue(row).split()),
+            "order_ref": order_ref(row).strip(),
+            "order_datetime": n.parse_datetime(order_datetime(row)),
+            "channel": n.normalize_channel(channel(row)),
+            "ticket_ref": ticket_ref(row).strip(),
+            "ticket_type": n.normalize_ticket_type(ticket_type(row)),
+            "price": n.parse_price(price(row)),
+            "status": n.normalize_status(status(row)),
+            "attendee_name": n.full_name(attendee(row)),
+            "raw": row,
+        })
+    return records

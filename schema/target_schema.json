@@ -1,0 +1,67 @@
+{
+  "description": "Target data model of the data warehouse of a live music promoter, simplified. Every object has its own unique ID, and objects reference each other through foreign keys. A ticket can only be loaded once its event, its order and its individual already have IDs.",
+  "objects": {
+    "individuals": {
+      "primary_key": "individual_id",
+      "id_format": "IND-{:06d}",
+      "fields": {
+        "individual_id": "string, unique ID of a person",
+        "first_name": "string",
+        "last_name": "string",
+        "email": "string, lowercase",
+        "phone": "string, 9 digits, Spanish mobile without country code",
+        "birth_year": "integer or empty",
+        "city": "string or empty"
+      },
+      "foreign_keys": {}
+    },
+    "events": {
+      "primary_key": "event_id",
+      "id_format": "EVT-{:04d}",
+      "fields": {
+        "event_id": "string, unique ID of an event (one concert or one festival day)",
+        "event_name": "string",
+        "series": "string, festival or concert series name",
+        "artist": "string, headliner",
+        "venue": "string",
+        "event_date": "date, YYYY-MM-DD"
+      },
+      "foreign_keys": {}
+    },
+    "orders": {
+      "primary_key": "order_id",
+      "id_format": "ORD-{:07d}",
+      "fields": {
+        "order_id": "string, unique ID of a purchase",
+        "individual_id": "string, the buyer",
+        "order_datetime": "datetime, YYYY-MM-DD HH:MM",
+        "channel": "string: web, box_office, partner",
+        "source_system": "string, ticketing platform the order came from",
+        "source_order_ref": "string, order number in the source system"
+      },
+      "foreign_keys": {
+        "individual_id": "individuals.individual_id"
+      }
+    },
+    "tickets": {
+      "primary_key": "ticket_id",
+      "id_format": "TKT-{:07d}",
+      "fields": {
+        "ticket_id": "string, unique ID of a ticket",
+        "order_id": "string",
+        "event_id": "string",
+        "individual_id": "string, the buyer (attendees are not resolved as individuals in this model)",
+        "attendee_name": "string or empty",
+        "ticket_type": "string: general, early_bird, vip",
+        "price_eur": "decimal with dot, e.g. 25.00",
+        "status": "string: valid, refunded",
+        "source_ticket_ref": "string, ticket code in the source system"
+      },
+      "foreign_keys": {
+        "order_id": "orders.order_id",
+        "event_id": "events.event_id",
+        "individual_id": "individuals.individual_id"
+      }
+    }
+  }
+}

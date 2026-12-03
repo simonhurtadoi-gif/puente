@@ -1,0 +1,6 @@
+[server]
+# Only this computer can open the app: it handles personal data and uses your API key.
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
