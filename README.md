@@ -1,5 +1,7 @@
 # Puente
 
+> v1. Recipes are included: the model writes a reviewed connector once and code runs it. Further work continues on the recipes branch.
+
 Puente takes a ticketing export from a second platform and turns it into load-ready
 files for a data model with linked IDs: person, event, order and ticket. A model
 proposes how the columns map, a human approves, and deterministic code does the rest.
