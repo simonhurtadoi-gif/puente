@@ -60,6 +60,26 @@ $env:PYTHONPATH="src"
 $env:PUENTE_SCHEMA="schema/discovered_schema.json"    # use it from now on
 ```
 
+## Cashless: whose spending is it
+
+A cashless system records one row per top-up or purchase of a wristband. To reach a
+person, Puente follows wristband, activation, ticket, buyer. A model proposes once
+which columns join the two files to the tickets and what the category words mean,
+code checks how many values really match, and a person approves the recipe.
+
+Spending stays anonymous, with the reason, when the wristband was never activated, was
+activated against two tickets, or its ticket does not exist, was refunded or is for
+another day, and when two wristbands use one ticket at the same time. The extra object,
+`transactions`, lives in `schema/cashless_schema.json`. Command line only.
+
+```powershell
+$env:PYTHONPATH="src"
+.\.venv\Scripts\python.exe -m puente.cashless compile --name festival_cashless
+.\.venv\Scripts\python.exe -m puente.cashless approve festival_cashless --by "Your name"
+.\.venv\Scripts\python.exe -m puente.cashless run festival_cashless
+.\.venv\Scripts\python.exe eval\cashless_eval.py
+```
+
 ## Demo in 3 steps
 
 Tested with Python 3.15 on Windows (PowerShell). You need an Anthropic API key.
@@ -145,6 +165,7 @@ CSV export
 | `src/puente/drift.py`, `patch.py` | Format changes: detection by code, patch proposal |
 | `src/puente/connect.py` | Recipe commands |
 | `src/puente/evidence.py`, `discover.py` | Discover the target model from the warehouse |
+| `src/puente/cashless_recipe.py`, `cashless.py` | Cashless: join plan, and attribution by code |
 | `src/puente/keys.py` | Topological sort of the schema |
 | `src/puente/events.py`, `people.py`, `resolve.py` | Matching |
 | `src/puente/build.py`, `validate.py`, `report.py`, `run.py` | Output |
@@ -173,7 +194,8 @@ CSV export
 
 The mapping call receives the target schema and a column profile, which includes a few
 example values and the values of low-variety columns. The translation call receives the
-category words of a column. The matching call receives the
+category words of a column. The cashless call receives the profiles of both files,
+with example wristband and ticket codes. The matching call receives the
 contact details of a doubtful buyer and of the candidate records. With real data both
 are personal data.
 
@@ -240,6 +262,17 @@ With the discovered schema, recipes give identical load files. These perfect sco
 come from a small, clean, synthetic warehouse with readable ID prefixes. A real one,
 with broken references or mixed ID formats, would be much harder.
 
+### Cashless
+
+| Purchases (73,896 EUR) | Puente | naive join, no rules |
+| --- | --- | --- |
+| Linked to the right ticket | 60.5% | 61.2% |
+| Linked to somebody else | 0.4% | 2.7% |
+| Anonymous | 39.1% | 36.1% |
+
+One model request to write the recipe, none to run it. The goal was zero wrong
+assignments and it was not met, see below.
+
 ## What failed
 
 - **Channel did not fit the model.** In 336 of 1,100 orders, tickets of the same order
@@ -261,11 +294,19 @@ with broken references or mixed ID formats, would be much harder.
   code, a time with seconds was unreadable, one venue written two ways doubled the new
   events, and the city column was mapped and then silently ignored. Translations are
   now proposed and approved, and any mapped field that is not loaded is named.
+- **Cashless still assigns some spending to the wrong person.** 269.50 EUR, from 6
+  wristbands whose ticket code was mistyped into the valid ticket of someone who wore
+  none. The files hold nothing that contradicts it. A check at activation time, such as
+  scanning the ticket instead of typing it, would.
 - **A metric was wrong before the code was.** The first duplicate measurement said 12
   of 21 because it required removing a particular copy of two identical rows.
 
 ## Limitations
 
+- Cashless spending is linked to a ticket, and the warehouse only knows its buyer. In
+  orders of several tickets, the spending may be a companion's.
+- Cashless has no screen in the app and no detection of format changes: a changed file
+  is rejected.
 - Only CSV files are read, no `.xlsx`. Separator and encoding are guessed by simple
   rules (the most frequent separator in the header; UTF-8, otherwise Windows-1252).
 - Discovery only accepts a relationship if every value is found, so one orphan row

@@ -38,6 +38,7 @@ LIBRARY = {
     "split_full_name": (split_full_name, {"part": lambda x: x in ("first", "last")}),
     "fix_case": (lambda v, a, m: n.fix_case(v.strip()), {}),
     "full_name": (lambda v, a, m: n.full_name(v), {}),
+    "code_key": (lambda v, a, m: n.code_key(v), {}),
     "city": (lambda v, a, m: n.normalize_city(v), {}),
     "birth_year": (lambda v, a, m: n.normalize_birth_year(v), {}),
     "parse_date": (lambda v, a, m: read_formats(v, a["formats"], "%Y-%m-%d"),

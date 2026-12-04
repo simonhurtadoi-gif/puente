@@ -1,0 +1,23 @@
+{
+  "description": "Extension of target_schema.json for cashless spending at a festival. One row per top-up or purchase made with a wristband.",
+  "objects": {
+    "transactions": {
+      "primary_key": "transaction_id",
+      "id_format": "TXN-{:08d}",
+      "fields": {
+        "transaction_id": "string, unique ID of a cashless transaction",
+        "ticket_id": "string or empty, the ticket worn with the wristband; empty when nobody can be known",
+        "wristband_uid": "string, chip number of the wristband",
+        "transaction_time": "datetime, YYYY-MM-DD HH:MM",
+        "bar": "string or empty, where it happened",
+        "amount_eur": "decimal with dot",
+        "kind": "string: top_up (money loaded on the wristband) or purchase (money spent)",
+        "source_transaction_ref": "string, operation number in the cashless system"
+      },
+      "allowed_values": {"kind": ["top_up", "purchase"]},
+      "foreign_keys": {
+        "ticket_id": "tickets.ticket_id"
+      }
+    }
+  }
+}

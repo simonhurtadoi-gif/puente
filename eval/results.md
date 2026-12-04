@@ -140,6 +140,39 @@ Pipeline with the schema discovered from the warehouse:
   the code today. The traps were designed by whoever wrote the evidence code.
 
 
+## Cashless
+
+Reproduce with `python eval/cashless_eval.py --fresh`. Synthetic data for three
+festival days: 12,774 rows, 1,839 wristbands, 65% of wearers activated, over tickets
+already in the warehouse.
+
+| | |
+| --- | --- |
+| Compile: model requests, time, estimated cost | 1, 10 s, $0.03 |
+| Every later load: model requests | 0 |
+| Rows loaded, repeats removed, held back | 12,714, 60, 0 |
+| Checks passed | 5 of 5 |
+
+Purchases, 73,896 EUR (top-ups are not spending):
+
+| Where the money went | Puente | naive join, no rules |
+| --- | --- | --- |
+| Right ticket | 44,722.00 (60.5%) | 45,209.00 (61.2%) |
+| **Somebody else** | **269.50 (0.4%)** | **1,978.00 (2.7%)** |
+| Anonymous | 28,904.50 (39.1%) | 26,709.00 (36.1%) |
+
+- **The goal of zero wrong assignments was not met.** All 269.50 EUR come from 6
+  wristbands whose ticket code was mistyped into the valid ticket, for the same day,
+  of someone who wore no wristband. Nothing in these files contradicts it.
+- Most of the anonymous money, 25,979 EUR, belongs to wristbands never activated.
+- The rules have a price: 243.50 EUR of correctly activated wearers stay anonymous,
+  because a mistyped code put a second wristband on their ticket at the same time.
+- Of the linked spending, 10,268 EUR belongs to orders of one ticket and 34,723.50 EUR
+  to orders of several, where the buyer may not be the person who spent it.
+- The planted problems and the rules were written by the same author.
+
+## Where it failed
+
 ### Mapping: one partial column
 
 `Evento` was expected to fill `events.event_name`. The model also proposed

@@ -103,6 +103,11 @@ def name_key(value):
     return " ".join(sorted(words)) or None
 
 
+def code_key(value):
+    """A code as letters and digits only, upper case. '04:a3-f2 ' -> '04A3F2'."""
+    return re.sub(r"[^0-9A-Z]", "", (value or "").upper()) or None
+
+
 def parse_date(value):
     """Read DD-MM-YYYY, DD/MM/YYYY or YYYY-MM-DD and return YYYY-MM-DD. Day comes first."""
     return _parse(value, ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"), "%Y-%m-%d")
