@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from puente import normalize as n
-from puente.profile import DEFAULT_SOURCE, read_rows
+from puente.profile import DEFAULT_SOURCE, PROBLEM, read_rows
 
 ROOT = Path(__file__).resolve().parents[2]
 MAPPING_FILE = ROOT / "output" / "mapping_proposal.json"
@@ -31,13 +31,13 @@ def column_for(mapping, field):
 LOADED_FIELDS = {
     "individuals.first_name", "individuals.last_name", "individuals.email",
     "individuals.phone", "individuals.city", "individuals.birth_year",
-    "events.event_name", "events.event_date", "events.venue",
+    "events.event_name", "events.event_date", "events.venue", "events.artist",
     "orders.source_order_ref", "orders.order_datetime", "orders.channel",
     "tickets.source_ticket_ref", "tickets.ticket_type", "tickets.price_eur",
     "tickets.status", "tickets.attendee_name",
 }
 # Read out of the event name when the same column fills both.
-FROM_EVENT_NAME = {"events.series", "events.artist"}
+FROM_EVENT_NAME = {"events.series", "events.artist"}  # artist: if no column of its own
 
 
 def fields_not_loaded(mapping):
@@ -60,12 +60,15 @@ def load_records(mapping, source=DEFAULT_SOURCE):
 
     first, email, phone = (reader(f"individuals.{f}") for f in ("first_name", "email", "phone"))
     last = reader("individuals.last_name")
-    event_name, event_date, venue = (
-        reader(f"events.{f}") for f in ("event_name", "event_date", "venue"))
+    event_name, event_date, venue, artist = (
+        reader(f"events.{f}") for f in ("event_name", "event_date", "venue", "artist"))
 
     # One column may hold the full name, or two columns may hold each part.
     same_column = column_for(mapping, "individuals.first_name") == column_for(
         mapping, "individuals.last_name")
+
+    if column_for(mapping, "events.artist") == column_for(mapping, "events.event_name"):
+        artist = lambda row: ""  # one column for both: the artist is read from the title
 
     city, birth_year = (reader(f"individuals.{f}") for f in ("city", "birth_year"))
 
@@ -102,6 +105,7 @@ def load_records(mapping, source=DEFAULT_SOURCE):
             "event_text": " ".join(event_name(row).split()),
             "event_date": n.parse_date(event_date(row)),
             "venue": " ".join(venue(row).split()),
+            "artist": " ".join(artist(row).split()),
             "order_ref": order_ref(row).strip(),
             "order_datetime": n.parse_datetime(order_datetime(row)),
             "channel": category("orders.channel", channel(row), n.normalize_channel),
@@ -111,6 +115,34 @@ def load_records(mapping, source=DEFAULT_SOURCE):
             "price": n.parse_price(price(row)),
             "status": category("tickets.status", status(row), n.normalize_status),
             "attendee_name": n.full_name(attendee(row)),
+            "problem": row.get(PROBLEM),
             "raw": row,
         })
     return records
+
+
+# record key: target field, for the values that code has to be able to read
+CHECKED = {"email": "individuals.email", "phone": "individuals.phone",
+           "birth_year": "individuals.birth_year", "event_date": "events.event_date",
+           "order_datetime": "orders.order_datetime", "channel": "orders.channel",
+           "ticket_type": "tickets.ticket_type", "price": "tickets.price_eur",
+           "status": "tickets.status"}
+
+
+def unreadable_values(mapping, source):
+    """
+    What the code cannot read with this mapping, to be seen before approving it.
+    Returns [{field, column, unreadable, filled, examples}].
+    """
+    records = load_records(mapping, source)
+    found = []
+    for key, field in CHECKED.items():
+        column = column_for(mapping, field)
+        if not column:
+            continue
+        filled = [r for r in records if (r["raw"][column] or "").strip()]
+        failed = [r["raw"][column] for r in filled if r[key] is None]
+        if failed:
+            found.append({"field": field, "column": column, "unreadable": len(failed),
+                          "filled": len(filled), "examples": list(dict.fromkeys(failed))[:3]})
+    return found

@@ -41,9 +41,9 @@ def test_times_with_seconds_are_read():
 
 
 def test_a_mapped_field_that_is_not_loaded_is_named():
-    mapping = {"mappings": [{"source_column": "A", "target_fields": ["events.artist"]},
+    mapping = {"mappings": [{"source_column": "A", "target_fields": ["events.series"]},
                             {"source_column": "C", "target_fields": ["individuals.city"]}]}
-    assert records.fields_not_loaded(mapping) == ["A -> events.artist"]
+    assert records.fields_not_loaded(mapping) == ["A -> events.series"]
 
 
 def test_a_venue_with_an_extra_word_is_the_same_place():
@@ -60,10 +60,10 @@ EXISTING = [{"event_id": "EVT-0004", "series": "Festival Marea", "artist": "Vari
 
 
 def test_an_unresolved_event_takes_only_a_human_choice_among_its_candidates():
-    open_event = events.resolve_events([group("Festival Marea - Day 1")], EXISTING)[0]
+    open_event = events.resolve_events([group("Marea Festival (Day 1)")], EXISTING)[0]
     assert open_event["method"] == "unresolved" and open_event["candidates"] == ["EVT-0004"]
     key = open_event["decision_key"]
     for choice, expected in (("EVT-0004", "human"), ("new", "new"), ("EVT-9999", "unresolved")):
-        decided = events.resolve_events([group("Festival Marea - Day 1")], EXISTING,
+        decided = events.resolve_events([group("Marea Festival (Day 1)")], EXISTING,
                                         {key: choice})[0]
         assert decided["method"] == expected

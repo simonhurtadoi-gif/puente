@@ -14,7 +14,7 @@ from pathlib import Path
 
 from puente import keys, mapping, transforms, values
 from puente import normalize as n
-from puente.profile import detect_dialect, profile_csv, read_rows
+from puente.profile import PROBLEM, detect_dialect, profile_csv, read_rows
 from puente.records import FROM_EVENT_NAME, LOADED_FIELDS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +35,7 @@ SIMPLE = {
     "events.event_name": "collapse_spaces", "events.venue": "collapse_spaces",
     "orders.source_order_ref": "strip", "tickets.source_ticket_ref": "strip",
     "tickets.price_eur": "parse_price", "tickets.attendee_name": "full_name",
+    "events.artist": "collapse_spaces",
 }
 NAME_FIELDS = ("individuals.first_name", "individuals.last_name")
 
@@ -88,7 +89,7 @@ def chain_for(field, targets, found):
             return [{"name": "split_full_name",
                      "part": "first" if field == NAME_FIELDS[0] else "last"}]
         return [{"name": "fix_case"}]
-    if field in FROM_EVENT_NAME and "events.event_name" in targets:
+    if field in FROM_EVENT_NAME and "events.event_name" in targets:  # one column for both
         return [{"name": "read_from_event_name"}]
     if field not in LOADED_FIELDS:
         return [{"name": "not_loaded"}]
@@ -257,6 +258,7 @@ def load_records(recipe, source):
             "event_text": value(row, "events.event_name") or "",
             "event_date": value(row, "events.event_date"),
             "venue": value(row, "events.venue") or "",
+            "artist": value(row, "events.artist") or "",
             "order_ref": value(row, "orders.source_order_ref") or "",
             "order_datetime": value(row, "orders.order_datetime"),
             "channel": value(row, "orders.channel"),
@@ -265,6 +267,7 @@ def load_records(recipe, source):
             "price": value(row, "tickets.price_eur"),
             "status": value(row, "tickets.status"),
             "attendee_name": value(row, "tickets.attendee_name"),
+            "problem": row.get(PROBLEM),
             "raw": row,
         })
     return records

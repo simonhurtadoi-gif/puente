@@ -47,8 +47,18 @@ def same_name(a, b):
     return SequenceMatcher(None, a, b).ratio() >= NAME_THRESHOLD
 
 
+def compatible(a, b, field):
+    """
+    May two rows with this contact detail in common be one buyer? An email is strong
+    evidence, so one shared word of the name is enough; a phone needs a similar name.
+    """
+    if same_name(a, b):
+        return True
+    return field == "email_key" and bool(a and b and set(a.split()) & set(b.split()))
+
+
 def group_buyers(records):
-    """Union rows that share an email, or a phone and a similar name."""
+    """Union rows that share an email or a phone, and a similar name."""
     parent = list(range(len(records)))
 
     def root(i):
@@ -57,17 +67,16 @@ def group_buyers(records):
             i = parent[i]
         return i
 
-    by_email, by_phone = {}, defaultdict(list)
+    seen = {"email_key": defaultdict(list), "phone": defaultdict(list)}
     for i, record in enumerate(records):
-        if record["email_key"]:
-            first = by_email.setdefault(record["email_key"], i)
-            parent[root(i)] = root(first)
-        if record["phone"]:
-            for j in by_phone[record["phone"]]:
-                if same_name(record["name_key"], records[j]["name_key"]):
+        for field, index in seen.items():
+            if not record[field]:
+                continue
+            for j in index[record[field]]:
+                if compatible(record["name_key"], records[j]["name_key"], field):
                     parent[root(i)] = root(j)
                     break
-            by_phone[record["phone"]].append(i)
+            index[record[field]].append(i)
 
     groups = defaultdict(list)
     for i, record in enumerate(records):
@@ -103,7 +112,9 @@ def decide(buyer, index):
     by_email = {p["individual_id"]: p for key in buyer["email_keys"] for p in index["email"].get(key, [])}
     if len(by_email) == 1:
         person = next(iter(by_email.values()))
-        return "email", person, "same normalized email", []
+        if any(compatible(key, person["name_key"], "email_key") for key in buyer["name_keys"]):
+            return "email", person, "same normalized email", []
+        return "doubtful", None, "same email, but an unrelated name", [person]
     if by_email:
         return "doubtful", None, "emails point to several people", list(by_email.values())
 

@@ -7,21 +7,11 @@ the arguments checked here. Anything else is rejected.
 Every transformation returns None when a value cannot be read. It never guesses.
 """
 
-from datetime import datetime
-
 from puente import normalize as n
 
-DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d"]  # day first, never month first
-DATETIME_FORMATS = [f"{d} %H:%M{s}" for d in DATE_FORMATS for s in ("", ":%S")]
-
-
-def read_formats(value, formats, output_format):
-    for input_format in formats:
-        try:
-            return datetime.strptime(value.strip(), input_format).strftime(output_format)
-        except ValueError:
-            continue
-    return None
+DATE_FORMATS = list(n.DATE_FORMATS)  # day first, never month first
+DATETIME_FORMATS = list(n.DATETIME_FORMATS)
+read_formats = n.read_formats
 
 
 def split_full_name(value, args, value_maps):

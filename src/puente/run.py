@@ -76,7 +76,8 @@ def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=O
 
     held = [{"source_row": r["row"] + 1, "reason": built["held"][r["row"]], **r["raw"]}
             for r in source_records if r["row"] in built["held"]]
-    header = ["source_row", "reason", *source_records[0]["raw"]] if source_records else None
+    columns = dict.fromkeys(key for r in source_records for key in r["raw"])
+    header = ["source_row", "reason", *columns] if source_records else None
     write_csv(output / "unresolved_rows.csv", held, header)
     write_csv(output / "possible_duplicates.csv", report.review_list(built),
               ["new_individual_id", "name", "possible_duplicate_of", "decided_by", "reason"])
@@ -94,6 +95,16 @@ def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=O
                       list(schema["objects"][name]["fields"]))
         write_csv(load_folder / "crosswalk.csv", built["crosswalk"])
     return result
+
+
+def print_unreadable(proposal, source):
+    found = records.unreadable_values({**proposal, "approved": False}, source)
+    print("\nValues the code cannot read with this mapping:" if found
+          else "\nThe code can read every filled value of the mapped fields.")
+    for f in found:
+        examples = ", ".join(repr(e) for e in f["examples"])
+        print(f"   {f['column']} -> {f['field']}: {f['unreadable']} of {f['filled']}, "
+              f"e.g. {examples}")
 
 
 def main():
@@ -122,6 +133,7 @@ def main():
         proposal["approved"] = True  # holds for this run only
     if not proposal["approved"]:
         mapping.print_proposal(proposal)
+        print_unreadable(proposal, args.source)
         sys.exit("\nNothing was built. Review the mapping above, then run again with "
                  "--approve-mapping.")
 

@@ -185,7 +185,8 @@ CSV export
   reference or a loop is an error.
 - **Every model call is cached, logged and checked.** An invalid answer is retried
   once; after that the case stays unresolved.
-- **A duplicate is better than a wrong merge.** People are merged on exact email, or
+- **A duplicate is better than a wrong merge.** People are merged on exact email with
+  at least one shared word in the name, or
   same phone and similar name. An equal name alone is not evidence.
 - **Nothing is dropped silently.** Every source row ends up as a ticket, a removed
   exact duplicate, or a held-back row with its reason.
@@ -233,7 +234,33 @@ and category words, and a festival the warehouse has never seen. 1,065 rows.
 
 This is not an independent test: the file was written with knowledge of the code, and
 the fixes were made after seeing it fail. It shows what broke and that it is repaired,
-not how a third platform would do.
+not how a third platform would do. The fixes for the third platform (below) later
+raised the rules-only result to 890 tickets, with 3 human event decisions for the rest.
+
+### A third platform, loaded blind
+
+`ticketera_d` is an invented German export: semicolons, Windows-1252, German headers,
+dates and category words, and planted traps. 802 rows, 710 expected tickets. The first
+run was made before changing anything, with the mapping approved as proposed.
+
+| Measure | Blind run | After the fixes, same file |
+| --- | --- | --- |
+| Run | crashed on one malformed row; without it, finished | finishes |
+| Tickets built (710 expected) | 0 | 483, none unexpected |
+| Rows with the right event | 0 of 710 | 699 of 710 |
+| New events in the load files (4 true) | 0 | 4 |
+| Precision of merges with existing people | 303 of 312 rows | 329 of 329 rows |
+| Recall of existing people | 303 of 346 rows | 329 of 346 rows |
+| New people grouped exactly right | 104 of 130 | 128 of 130 |
+| Duplicate rows removed | 15 of 30 | 30 of 30 |
+| Columns mapped exactly right | 22 of 23 | same approved mapping |
+
+**Only the first column is a blind result.** The fixes were written after seeing the
+answers. Of the 227 expected tickets still held, 206 wait for a person to translate a
+category word, 12 share their ticket code with a cancellation line, which is not
+supported, and 9 are festival days that need an event decision. Reproduce the second
+column with `python -m puente.run --source data/source/ticketera_d_export.csv ...` and
+`python eval/compare_ticketera_d.py <output folder> --original`.
 
 ### Recipes and format changes
 
@@ -294,6 +321,12 @@ assignments and it was not met, see below.
   code, a time with seconds was unreadable, one venue written two ways doubled the new
   events, and the city column was mapped and then silently ignored. Translations are
   now proposed and approved, and any mapped field that is not loaded is named.
+- **A third platform loaded nothing, and the checks passed.** German dates were
+  unreadable, one row with an extra field crashed the run, and an empty load counted as
+  valid. The mapping screen also described cleaning that no code performed. It now lists
+  what the code cannot read before anyone approves.
+- **A shared email merged different people.** All 9 new people who used a customer's
+  email were merged into that customer. An email now needs a shared word in the name.
 - **Cashless still assigns some spending to the wrong person.** 269.50 EUR, from 6
   wristbands whose ticket code was mistyped into the valid ticket of someone who wore
   none. The files hold nothing that contradicts it. A check at activation time, such as

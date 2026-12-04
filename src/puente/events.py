@@ -32,6 +32,11 @@ def venue_similarity(a, b):
     return sum(max(similarity(w, other) for other in long) for w in short) / len(long)
 
 
+SEPARATORS = " -–—:·|,"
+# What is left of a festival title when it only says which day it is.
+DAY_LABEL = re.compile(r"(\d+\.\s*)?(tag|día|dia|day)(\s*\d+)?", re.IGNORECASE)
+
+
 def split_event_text(text, known_series):
     """
     Return (series, artist) from an event title such as 'CICLO FARO 26 - DUO BRISA'.
@@ -41,14 +46,23 @@ def split_event_text(text, known_series):
         pattern = re.escape(series) + r"(\s+\d{2,4}\b)?"
         if re.search(pattern, text, re.IGNORECASE):
             rest = re.sub(pattern, " ", text, flags=re.IGNORECASE)
-            rest = rest.strip(" -:·|")
+            rest = rest.strip(SEPARATORS)
             rest = re.sub(r"^en\s+|\s+en$", "", rest, flags=re.IGNORECASE)
-            return series, n.fix_case(rest.strip(" -:·|"))
+            return series, n.fix_case(rest.strip(SEPARATORS))
     return None, n.fix_case(text)
 
 
+# Name keys of the words that mean "several artists".
+VARIOUS = {n.name_key(w) for w in (
+    "varios", "varios artistas", "various", "various artists", "V.A.", "diverse",
+    "verschiedene", "verschiedene Künstler", "Div. Interpreten")}
+
+
 def same_artist(a, b):
-    return similarity(n.name_key(a) or "", n.name_key(b) or "") >= ARTIST_THRESHOLD
+    a, b = n.name_key(a) or "", n.name_key(b) or ""
+    if a in VARIOUS and b in VARIOUS:
+        return True
+    return similarity(a, b) >= ARTIST_THRESHOLD
 
 
 def group_events(records, known_series):
@@ -56,6 +70,10 @@ def group_events(records, known_series):
     groups = []
     for record in records:
         series, artist = split_event_text(record["event_text"], known_series)
+        # The artist column says who plays better than a title does.
+        artist = n.fix_case(record.get("artist") or "") or artist
+        if series and DAY_LABEL.fullmatch(artist):
+            artist = "Varios"  # a festival day: the warehouse word for several artists
         for group in groups:
             if (group["event_date"] == record["event_date"]
                     and same_artist(group["artist"], artist)
@@ -66,6 +84,7 @@ def group_events(records, known_series):
                      "series": series, "artist": artist, "source_names": [], "rows": [],
                      "venues": Counter()}
             groups.append(group)
+        group["series"] = group["series"] or series
         if record["event_text"] not in group["source_names"]:
             group["source_names"].append(record["event_text"])
         group["rows"].append(record["row"])

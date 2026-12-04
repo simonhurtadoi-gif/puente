@@ -1,0 +1,13 @@
+event_key,existing_event_id,action,event_name,series,artist,venue,event_date
+EVT-0004,EVT-0004,match_existing,Festival Marea 2026 · Día 1,Festival Marea,Varios,Parc del Fòrum,2026-07-09
+EVT-0005,EVT-0005,match_existing,Festival Marea 2026 · Día 2,Festival Marea,Varios,Parc del Fòrum,2026-07-10
+EVT-0006,EVT-0006,match_existing,Festival Marea 2026 · Día 3,Festival Marea,Varios,Parc del Fòrum,2026-07-11
+EVT-0007,EVT-0007,match_existing,Ciclo Faro 2026 · Noche 1 · Lúa Norte,Ciclo Faro,Lúa Norte,Jardins del Castell,2026-07-17
+EVT-0008,EVT-0008,match_existing,Ciclo Faro 2026 · Noche 2 · Los Ríos Lentos,Ciclo Faro,Los Ríos Lentos,Jardins del Castell,2026-07-21
+EVT-0009,EVT-0009,match_existing,Ciclo Faro 2026 · Noche 3 · Trío Niebla Azul,Ciclo Faro,Trío Niebla Azul,Jardins del Castell,2026-07-25
+EVT-0010,EVT-0010,match_existing,Ciclo Faro 2026 · Noche 4 · Cobre Lunar,Ciclo Faro,Cobre Lunar,Jardins del Castell,2026-07-29
+EVT-0011,EVT-0011,match_existing,Ciclo Faro 2026 · Noche 5 · Banda Sal,Ciclo Faro,Banda Sal,Jardins del Castell,2026-08-02
+NEW-E1,,create,Festival Marea 2027 · Día 1,Festival Marea,Varios,Parc del Fòrum,2027-07-08
+NEW-E2,,create,Lúa Norte · Berlin,Lúa Norte Tour,Lúa Norte,Kesselwerk Droven,2026-10-17
+NEW-E3,,create,Ciclo Faro 2026 · Extra · Die Quarzlinge,Ciclo Faro,Die Quarzlinge,Jardins del Castell,2026-07-23
+NEW-E4,,create,Mondrost Quintett · Live,Mondrost Quintett,Mondrost Quintett,Halle Vrentor,2026-07-17

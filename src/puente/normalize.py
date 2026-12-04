@@ -28,29 +28,37 @@ def strip_accents(text):
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
+# What people type when a form insists on an email they do not have.
+PLACEHOLDER_USERS = {"keine", "kein", "noemail", "nomail", "sinemail", "notiene", "none"}
+
+
 def normalize_email(value):
     """Lowercase and remove all whitespace. Dots are kept: this is the stored form."""
-    email = re.sub(r"\s", "", value or "").lower()
-    if not re.fullmatch(r"[^@]+@[^@]+\.[^@]+", email):
+    email = re.sub(r"\s", "", value or "").lower().removeprefix("mailto:")
+    if not re.fullmatch(r"[^@:]+@[^@]+\.[^@]+", email):
+        return None
+    if email.split("@")[0].replace("-", "").replace(".", "") in PLACEHOLDER_USERS:
         return None
     return email
 
 
 def email_key(value):
-    """Comparison form: Gmail ignores dots before the @, so we do too."""
+    """Comparison form: Gmail ignores dots and "+anything" before the @, so we do too."""
     email = normalize_email(value)
     if email is None:
         return None
     user, domain = email.split("@")
     if domain in GMAIL_DOMAINS:
-        user = user.replace(".", "")
+        user = user.split("+")[0].replace(".", "")
         domain = "gmail.com"
     return f"{user}@{domain}"
 
 
 def normalize_phone(value):
     """Return the 9 digits of a Spanish number, without the country code."""
-    text = (value or "").strip()
+    text = (value or "").strip().lstrip("'")  # spreadsheets add it to keep text
+    text = re.sub(r"^\(\s*(\+\d+)\s*\)", r"\1", text)             # (+34) 600...
+    text = re.sub(r"^((?:\+|00)\d{2})\s*\(0\)", r"\1", text)      # +34 (0) 600...
     if not re.fullmatch(r"\+?[\d\s().-]+", text):
         return None
     digits = re.sub(r"\D", "", text)
@@ -79,6 +87,7 @@ def split_name(value):
     and the rest is the last name, so compound first names will be split wrongly.
     """
     text = " ".join((value or "").split())
+    text = re.sub(r"^(herr|frau|sr\.|sra\.)\s+", "", text, flags=re.IGNORECASE)
     if "," in text:
         last, _, first = text.partition(",")
     else:
@@ -108,19 +117,35 @@ def code_key(value):
     return re.sub(r"[^0-9A-Z]", "", (value or "").upper()) or None
 
 
-def parse_date(value):
-    """Read DD-MM-YYYY, DD/MM/YYYY or YYYY-MM-DD and return YYYY-MM-DD. Day comes first."""
-    return _parse(value, ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"), "%Y-%m-%d")
+GERMAN_MONTHS = ("januar", "februar", "maerz", "april", "mai", "juni", "juli",
+                 "august", "september", "oktober", "november", "dezember")
+DATE_FORMATS = ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d", "%d.%m.%Y", "%d.%m.%y")  # day first
+DATETIME_FORMATS = tuple(f"{d} %H:%M{s}" for d in DATE_FORMATS for s in ("", ":%S"))
 
 
-def parse_datetime(value):
-    """Read a day-first or ISO date and time, with or without seconds."""
-    formats = ("%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%Y-%m-%d %H:%M")
-    return _parse(value, formats + tuple(f + ":%S" for f in formats), "%Y-%m-%d %H:%M")
+def plain_date_text(value):
+    """
+    Remove what surrounds a date written in words: a weekday in front, "Uhr" behind,
+    and turn a German month name into its number. '9. Juli 2026' -> '9.7.2026'.
+    """
+    text = " ".join((value or "").split())
+    text = re.sub(r"^(mo|di|mi|do|fr|sa|so)\.?,\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*uhr$", "", text, flags=re.IGNORECASE)
+    text = re.sub(r",\s*(?=\d{1,2}:)", " ", text)
+
+    def numbered(match):
+        word = match[2].lower().replace("ä", "ae")
+        if word not in GERMAN_MONTHS:
+            return match[0]
+        return f"{match[1]}.{GERMAN_MONTHS.index(word) + 1}.{match[3]}"
+    return re.sub(r"^(\d{1,2})\.\s*([^\W\d_]+)\s+(\d{4})", numbered, text)
 
 
-def _parse(value, input_formats, output_format):
-    text = (value or "").strip()
+def read_formats(value, input_formats, output_format):
+    """Try each format in turn. A time after a date is ignored when only dates are read."""
+    text = plain_date_text(value)
+    if not any("%H" in f for f in input_formats):
+        text = re.sub(r"\s+\d{1,2}:\d{2}(:\d{2})?$", "", text)
     for input_format in input_formats:
         try:
             return datetime.strptime(text, input_format).strftime(output_format)
@@ -129,16 +154,34 @@ def _parse(value, input_formats, output_format):
     return None
 
 
+def parse_date(value):
+    """Read a day-first or ISO date and return YYYY-MM-DD."""
+    return read_formats(value, DATE_FORMATS, "%Y-%m-%d")
+
+
+def parse_datetime(value):
+    """Read a day-first or ISO date and time, with or without seconds."""
+    return read_formats(value, DATETIME_FORMATS, "%Y-%m-%d %H:%M")
+
+
 def normalize_city(value):
     text = " ".join((value or "").split())
     return fix_case(text) or None
 
 
 def normalize_birth_year(value):
+    """A year, or the year of a day-first birth date."""
     text = (value or "").strip()
-    if re.fullmatch(r"\d{4}", text) and 1900 <= int(text) <= datetime.now().year:
-        return text
-    return None
+    this_year = datetime.now().year
+    if not re.fullmatch(r"\d{4}", text):
+        born = parse_date(text)
+        if born is None:
+            return None
+        year = int(born[:4])
+        if year > this_year:  # '10.3.67' was read as 2067
+            year -= 100
+        text = str(year)
+    return text if 1900 <= int(text) <= this_year else None
 
 
 def parse_price(value):
@@ -148,6 +191,7 @@ def parse_price(value):
     Decimal, not float, so that sums of money stay exact.
     """
     text = re.sub(r"€|EUR|\s", "", value or "", flags=re.IGNORECASE)
+    text = re.sub(r",[-–—]+$", "", text)  # '65,-' means 65 euros and no cents
     if re.fullmatch(r"(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?", text) and (
             "," in text or "." not in text):
         text = text.replace(".", "").replace(",", ".")

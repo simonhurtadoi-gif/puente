@@ -1,0 +1,64 @@
+{
+  "delimiter": ";",
+  "encoding": "cp1252",
+  "columns": {
+    "Bestellnummer": [
+      "orders.source_order_ref"
+    ],
+    "Bestelldatum": [
+      "orders.order_datetime"
+    ],
+    "Ticketcode": [
+      "tickets.source_ticket_ref"
+    ],
+    "Veranstaltung": [
+      "events.event_name"
+    ],
+    "Künstler": [
+      "events.artist"
+    ],
+    "Spielstätte": [
+      "events.venue"
+    ],
+    "Veranstaltungsdatum": [
+      "events.event_date"
+    ],
+    "Einlass": [],
+    "Preiskategorie": [
+      "tickets.ticket_type"
+    ],
+    "Preis": [
+      "tickets.price_eur"
+    ],
+    "VVK-Gebühr": [],
+    "Zahlungsart": [],
+    "Status": [
+      "tickets.status"
+    ],
+    "Vertriebsweg": [
+      "orders.channel"
+    ],
+    "Käufer": [
+      "individuals.first_name",
+      "individuals.last_name"
+    ],
+    "E-Mail": [
+      "individuals.email"
+    ],
+    "Telefon": [
+      "individuals.phone"
+    ],
+    "Geburtsdatum": [
+      "individuals.birth_year"
+    ],
+    "PLZ": [],
+    "Wohnort": [
+      "individuals.city"
+    ],
+    "Ticketinhaber": [
+      "tickets.attendee_name"
+    ],
+    "Newsletter": [],
+    "Anmerkung": []
+  }
+}

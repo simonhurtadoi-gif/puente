@@ -53,6 +53,120 @@ knowledge of the code, and the fixes came after its first failure.
   early_bird, `Online` web, `Box Office` box_office, `Reseller` partner).
 - The 331 held rows are festival days written as "Day 1" while the warehouse says
   "Varios" as artist. The decisions used here pick the only candidate of each day.
+- Update, 2026-12-04: after the fixes made for `ticketera_d`, a title that only says
+  the day counts as "Varios". The rules alone now build 890 tickets and hold 165 rows,
+  and 3 human decisions give the same 1,055. The table above is the earlier result.
+
+## Third platform: first attempt, before any fix
+
+`data/source/ticketera_d_export.csv`: an invented German export (semicolons,
+Windows-1252, German headers, dates and category words). 802 rows, 710 expected tickets.
+Answers in `data/ground_truth/ticketera_d/`. Run on 2026-12-04 with the code of commit
+`dbbe9c2`, without reading the generator, with the mapping approved as proposed. Only
+the measuring script was written for it (`eval/compare_ticketera_d.py`), after the
+outputs were saved.
+
+**The first run crashed.** One row (ticket `0000088756`) has 24 fields for 23 columns:
+
+```
+File "src/puente/profile.py", line 183, in profile_csv
+    unique_rows = {tuple(row.values()) for row in rows}
+TypeError: cannot use 'tuple' as a set element (unhashable type: 'list')
+```
+
+That row was removed in a copy of the file (801 rows), with no code change. Everything
+below is the run on that copy. It built **0 of 710 tickets**, removed 15 duplicate rows
+and held back the other 786. It still passed 19 of 19 checks, exited with success and
+wrote empty load files.
+
+| Measure | First attempt |
+| --- | --- |
+| Columns mapped exactly right | 22 of 23 (`Veranstaltung` also got `events.series`) |
+| Mapping: field precision / recall | 18 of 19 / 18 of 18 |
+| Category words: channel | 11 of 11 right |
+| Category words: ticket type | 12 right, 2 not translated (120 rows), 0 wrong |
+| Category words: status | 7 right, 2 not translated (102 rows), 0 wrong |
+| Purchase date read | 0 of 710 |
+| Event date read | 0 of 710 |
+| Channel / ticket type / status / price read | 710 / 590 / 594 / 655 of 710 |
+| Rows with the right event | 0 of 710 |
+| New events found (4 true) | 0; 38 event groups proposed, all unresolved |
+| Merges with existing people: precision | 303 of 312 rows (97.1%) |
+| Existing people: recall | 303 of 346 rows (87.6%) |
+| New people grouped exactly right | 104 of 130 (172 groups proposed) |
+| Buyers sent to the model / merged by it | 5 / 1 |
+| Possible duplicate flags pointing to the right person | 1 of 4 |
+| Exact duplicate rows removed | 15 of 15, and no other row |
+| Duplicates differing only in spaces | 0 of 15 removed (held back) |
+| Cancellation lines applied to their ticket | 0 of 14 (held back) |
+| Rows that should be excluded or left unresolved (48) | 47 held back, 1 caused the crash |
+
+| Kind of buyer (rows handled correctly) | First attempt |
+| --- | --- |
+| Same email | 249 of 261 |
+| Changed email | 24 of 30 |
+| Typo in the domain | 17 of 17 |
+| No email | 13 of 21 |
+| Only the name matches (review is also reasonable) | 0 of 17 merged |
+| New | 282 of 282 |
+| New, without email | 42 of 42 |
+| New, namesake of a customer | 13 of 13 |
+| New, shares a customer's phone | 18 of 18 |
+| New, shares a customer's email | **0 of 9** (all merged into the customer) |
+
+- The person figures do not depend on the dates, so they mean something even with 0
+  tickets built.
+- Holding back the bad rows proves nothing here: every row was held back.
+- One synthetic file, one run. The file stops being a blind test once anything is fixed
+  after looking at it. Later results on it are shown separately in the README.
+- To reproduce, use the code of `dbbe9c2`. `eval/compare_ticketera_d.py` recomputes the
+  "read" values with whatever code is checked out. Checked on 2026-12-04 by repeating
+  both runs on a clean copy of that commit, with the saved mapping and cached model
+  answers: same crash, same figures.
+
+## Fourth platform: blind test of those fixes
+
+`data/source/ticketera_e_export.csv`: an invented Polish report. Tab separated, with a
+title, organiser, export time and blank line above the header. 936 records, 827
+expected tickets, answers in `data/ground_truth/ticketera_e/`. One run on 2026-12-04
+with the code as it stood after the `ticketera_d` fixes (not yet committed; hashes in
+`output/ticketera_e/code_state.txt`). The generator was not read, and the answers were
+opened after the outputs were saved. The mapping was approved exactly as proposed,
+only to measure: no person reviewed it.
+
+**The tool did not manage to read the file: 0 of 827 tickets.**
+
+The delimiter is chosen from the first line of the file. Here that is the title, so a
+comma was assumed and the whole export became one column, `Raport sprzedaży biletów`.
+
+| Measure | First attempt |
+| --- | --- |
+| Columns seen (26 in the export) | 1 |
+| Columns mapped exactly right | 0 of 26 (0 of 18 target fields) |
+| Tickets built | 0 of 827 |
+| Existing people matched | 0 of 123 |
+| New people / new events created | 0 of 127 / 0 of 6 |
+| Records counted (936 true) | 968 |
+| Held back / removed as duplicates | 919 / 49 |
+| Checks passed | 19 of 20; not ready to load, no load files, exit code 1 |
+| Model: requests, time, tokens | 1 (mapping), 5 s, 2,689 in / 391 out |
+
+- **What worked:** the failure is loud. The check "at least one ticket was built",
+  added after `ticketera_d`, stopped the load.
+- **The model saw the cause.** Its note said to re-read the file as tab-delimited and
+  skip the lines above the header. That note is only text: no code acts on it.
+- **What misled:** before approval the terminal also said "The code can read every
+  filled value of the mapped fields", with no field mapped.
+- **Duplicates removed are not 49 real duplicates.** 19 have a ticket code and are
+  duplicates in the answers. 28 are the same last line of a multiline note and 2 are
+  repeated header lines. No ticket code in the export is missing from both the held
+  rows and the removed ones.
+- Of the duplicates in the answers, a copy was removed for 17 of 17 exact ones and 2
+  of 14 that differ in case or spacing. With the file misread, this says little.
+- Nothing about dates, categories, events or people was tested: the run never got
+  that far. This file does not show whether the `ticketera_d` fixes work on new data.
+- Reproduce the comparison with `python eval/compare_ticketera_e.py`, with the code of
+  the run.
 
 ## Recipes
 
@@ -68,7 +182,7 @@ estimated from the logged tokens at list prices.
 | Later loads: model requests | 0 | 0 |
 | Later loads: time, cost | 4.1 s, $0 | 2.0 s, $0 |
 | Columns exactly right in the recipe | 14 of 15 | 17 of 18 |
-| Tickets built by the recipe | 2,191 | 724, or 1,055 with 6 event decisions |
+| Tickets built by the recipe | 2,191 | 890, or 1,055 with 3 event decisions |
 
 - Results equal the mapping pipeline on both files: same tickets, events, people and
   duplicates.
@@ -130,7 +244,7 @@ Pipeline with the schema discovered from the warehouse:
 | --- | --- | --- |
 | Same recipe: load files identical to the hand-written schema | yes | yes |
 | New mapping: columns exactly right | 14 of 15 | 17 of 18 |
-| Mapping pipeline: tickets, rows held back | 2,191, 0 | 724, 331 |
+| Mapping pipeline: tickets, rows held back | 2,191, 0 | 890, 165 |
 
 - The extra category is the source system column, which holds a single value so far.
   The pipeline ignores categories it does not translate.

@@ -8,7 +8,8 @@ SCHEMA = keys.load_schema()
 def record(row, order="B-1", ticket="T-1", channel="web"):
     return {"row": row, "name": "Ysel Zorvel", "first_name": "Ysel", "last_name": "Zorvel",
             "email": "ysel@x.com", "phone": "600000001", "city": None, "birth_year": None, "order_ref": order,
-            "order_datetime": "2026-06-01 10:00", "channel": channel, "ticket_ref": ticket,
+            "order_datetime": "2026-06-01 10:00", "event_date": "2026-07-01",
+            "channel": channel, "ticket_ref": ticket,
             "ticket_type": "general", "price": Decimal("32.00"), "status": "valid",
             "attendee_name": None, "raw": {"ticket": ticket, "order": order, "channel": channel}}
 
@@ -66,7 +67,8 @@ def test_an_order_with_two_dates_is_held_not_guessed():
     built, checks = run([record(0, ticket="T-1"), other_date])
     assert set(built["held"]) == {0, 1}
     assert not built["new_rows"]["tickets"] and not built["new_rows"]["individuals"]
-    assert all(c["passed"] for c in checks), checks
+    # Nothing could be built, so the only failed check is the one that says so.
+    assert [c["check"] for c in checks if not c["passed"]] == ["at least one ticket was built"]
 
 
 def test_validation_catches_a_broken_reference():

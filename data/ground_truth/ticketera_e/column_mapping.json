@@ -1,0 +1,72 @@
+{
+  "delimiter": "\t",
+  "encoding": "utf-8-sig",
+  "lines_before_header": 4,
+  "columns": {
+    "Nr zamówienia": [
+      "orders.source_order_ref"
+    ],
+    "Data zakupu": [
+      "orders.order_datetime"
+    ],
+    "Godzina zakupu": [
+      "orders.order_datetime"
+    ],
+    "Kod biletu": [
+      "tickets.source_ticket_ref"
+    ],
+    "Nazwa wydarzenia": [
+      "events.event_name",
+      "events.artist"
+    ],
+    "Obiekt": [
+      "events.venue"
+    ],
+    "Termin": [
+      "events.event_date"
+    ],
+    "Sektor": [],
+    "Rodzaj biletu": [
+      "tickets.ticket_type"
+    ],
+    "Cena brutto": [
+      "tickets.price_eur"
+    ],
+    "Waluta": [],
+    "Opłata serwisowa": [],
+    "Kod rabatowy": [],
+    "Metoda płatności": [],
+    "Status płatności": [
+      "tickets.status"
+    ],
+    "Data zwrotu": [
+      "tickets.status"
+    ],
+    "Kanał sprzedaży": [
+      "orders.channel"
+    ],
+    "Nazwisko kupującego": [
+      "individuals.last_name"
+    ],
+    "Imię kupującego": [
+      "individuals.first_name"
+    ],
+    "Adres e-mail": [
+      "individuals.email"
+    ],
+    "Nr telefonu": [
+      "individuals.phone"
+    ],
+    "Rok urodzenia": [
+      "individuals.birth_year"
+    ],
+    "Miejscowość": [
+      "individuals.city"
+    ],
+    "Posiadacz biletu": [
+      "tickets.attendee_name"
+    ],
+    "Zgoda marketingowa": [],
+    "Uwagi": []
+  }
+}

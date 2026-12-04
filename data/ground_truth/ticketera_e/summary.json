@@ -1,0 +1,51 @@
+{
+  "rows": 936,
+  "rows_by_outcome": {
+    "unresolved": 43,
+    "load": 827,
+    "exclude": 22,
+    "merge_into_ticket": 13,
+    "duplicate": 31
+  },
+  "rows_by_reason": {
+    "price_not_in_eur": 6,
+    "row_has_wrong_number_of_fields": 2,
+    "not_a_ticket": 14,
+    "refund_line_sets_ticket_refunded": 13,
+    "buyer_unknown": 4,
+    "payment_pending_no_allowed_status": 5,
+    "event_day_cannot_be_determined": 4,
+    "test_order": 4,
+    "exact_duplicate_row": 17,
+    "never_paid_no_allowed_status": 3,
+    "duplicate_row_differing_only_in_case_or_whitespace": 14,
+    "ticket_type_has_no_allowed_value": 10,
+    "price_missing_or_unreadable": 4,
+    "multi_day_pass_covers_several_events": 5,
+    "repeated_header_line": 2,
+    "empty_line": 1,
+    "total_line": 1
+  },
+  "tickets_expected": 827,
+  "orders_expected": 427,
+  "individuals_by_action": {
+    "create": 127,
+    "match_existing": 123
+  },
+  "individuals_by_scenario": {
+    "new_no_email": 10,
+    "new": 102,
+    "same_email": 92,
+    "changed_email": 12,
+    "typo_domain": 5,
+    "new_namesake": 6,
+    "name_only": 5,
+    "new_shared_phone": 5,
+    "no_email": 9,
+    "new_shared_email": 4
+  },
+  "events_by_action": {
+    "match_existing": 8,
+    "create": 6
+  }
+}

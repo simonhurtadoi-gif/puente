@@ -43,8 +43,12 @@ def check_keys(schema, new_rows, warehouse):
 
 
 def check_duplicates(new_rows, warehouse):
-    old_emails = {n.email_key(p["email"]) for p in warehouse["individuals"]} - {None}
-    new_emails = [n.email_key(p["email"]) for p in new_rows["individuals"]]
+    def identity(p):
+        key = n.email_key(p["email"])
+        return (key, n.name_key(f"{p['first_name']} {p['last_name']}")) if key else None
+
+    old_people = {identity(p) for p in warehouse["individuals"]} - {None}
+    new_people = [identity(p) for p in new_rows["individuals"]]
 
     def event_identity(e):
         return (e["event_date"], n.name_key(e["venue"]), n.name_key(e["artist"]))
@@ -52,8 +56,8 @@ def check_duplicates(new_rows, warehouse):
     old_events = {event_identity(e) for e in warehouse["events"]}
     new_events = [event_identity(e) for e in new_rows["events"]]
     return [
-        check("no new individual shares an email with another record",
-              repeated(new_emails) + sorted(set(filter(None, new_emails)) & old_emails)),
+        check("no new individual repeats the email and name of another record",
+              repeated(new_people) + sorted(set(filter(None, new_people)) & old_people)),
         check("no event is created twice",
               repeated(new_events) + sorted(set(new_events) & old_events)),
         check("no source order is loaded twice",
@@ -71,6 +75,8 @@ def check_counts(source_rows, source_total, records, built):
         (r["price"] or Decimal("0") for r in records if r["row"] in skipped), Decimal("0"))
     ticket_total = sum((Decimal(t["price_eur"]) for t in tickets), Decimal("0"))
     return [
+        check("at least one ticket was built",
+              [] if tickets or not source_rows else [f"0 of {source_rows} rows"]),
         check("every source row is a ticket, a removed duplicate or held back",
               [] if accounted == source_rows else [f"{accounted} accounted of {source_rows}"]),
         check("ticket revenue matches the source rows that were loaded",

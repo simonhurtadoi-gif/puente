@@ -113,11 +113,11 @@ def review_mapping(source, file_id):
             f"Target fields for {m['source_column']}", targets, default=m["target_fields"],
             key=f"{file_id}:{m['source_column']}", placeholder="Not loaded",
             label_visibility="collapsed")
-        right.caption(f"{m['reason']} Suggested cleaning: {m['transformation']}")
+        right.caption(f"{m['reason']} Model's note (not executed): {m['transformation']}")
         reviewed.append({**m, "target_fields": chosen})
 
-    st.caption("The cleaning itself is done by fixed rules in code; the suggestion above "
-               "is only a description.")
+    st.caption("The cleaning itself is done by fixed rules in code; the model's note above "
+               "is only a description. What the code cannot read is listed below.")
     filled = [f for m in reviewed for f in m["target_fields"]]
     # A first and last name may come from one column; no other field may have two sources.
     clashes = sorted({f for f in filled if filled.count(f) > 1})
@@ -132,6 +132,9 @@ def review_mapping(source, file_id):
 
     proposals = None if clashes else review_values(source, file_id, reviewed)
     translations = values.translations(proposals or [])
+    if proposals is not None:
+        show_unreadable(source, {**proposal, "mappings": reviewed,
+                                 "value_translations": translations})
 
     # The approval belongs to this exact set of choices: any change revokes it.
     signature = json.dumps([file_id, [m["target_fields"] for m in reviewed], translations])
@@ -149,6 +152,17 @@ def review_mapping(source, file_id):
     (APP_OUTPUT / "mapping_approved.json").write_text(
         json.dumps(approved, ensure_ascii=False, indent=2), encoding="utf-8")
     return approved
+
+
+def show_unreadable(source, chosen):
+    """What the code cannot read with these choices, before anyone approves them."""
+    found = records.unreadable_values(chosen, source)
+    if found:
+        st.warning("Values the code cannot read. Their rows are held back, or the "
+                   "field stays empty.")
+        st.table([{"Column": f["column"], "Field": f["field"],
+                   "Unreadable": f"{f['unreadable']} of {f['filled']}",
+                   "Examples": ", ".join(f["examples"])} for f in found])
 
 
 def run_step(source, file_id, approved):

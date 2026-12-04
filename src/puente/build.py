@@ -17,6 +17,7 @@ REQUIRED = {
     "name": "buyer name",
     "order_ref": "source order number",
     "order_datetime": "purchase date",
+    "event_date": "event date",
     "channel": "sales channel",
     "ticket_ref": "source ticket code",
     "ticket_type": "ticket type",
@@ -45,13 +46,26 @@ def remove_duplicates(records):
     """Split records into (unique, {duplicate row: row it repeats})."""
     seen, unique, duplicates = {}, [], {}
     for record in records:
-        content = tuple(record["raw"].values())
+        # Rows that differ only in spacing are the same row.
+        content = tuple(" ".join(str(v).split()) for v in record["raw"].values())
         if content in seen:
             duplicates[record["row"]] = seen[content]
         else:
             seen[content] = record["row"]
             unique.append(record)
     return unique, duplicates
+
+
+def looks_like_test(record):
+    """The word "test" on its own in the event title or the order number."""
+    return any(re.search(r"(?<![^\W\d_])test(?![^\W\d_])", record.get(field) or "", re.IGNORECASE)
+               for field in ("event_text", "order_ref"))
+
+
+def anonymous(record):
+    """A single word with no contact details, such as "cash sale", is not a person."""
+    name = record.get("name") or ""
+    return len(name.split()) == 1 and not record.get("email") and not record.get("phone")
 
 
 def hold_reasons(records, event_of, buyer_of, warehouse, source_system):
@@ -62,7 +76,13 @@ def hold_reasons(records, event_of, buyer_of, warehouse, source_system):
     held = {}
     for r in records:
         missing = [label for field, label in REQUIRED.items() if r[field] in (None, "")]
-        if missing:
+        if r.get("problem"):
+            held[r["row"]] = r["problem"]
+        elif looks_like_test(r):
+            held[r["row"]] = "looks like a test booking"
+        elif anonymous(r):
+            held[r["row"]] = "buyer cannot be identified: one word, no email or phone"
+        elif missing:
             held[r["row"]] = "missing or unreadable: " + ", ".join(missing)
         elif event_of[r["row"]]["method"] == "unresolved":
             held[r["row"]] = "event unresolved: " + event_of[r["row"]]["reason"]
@@ -150,10 +170,11 @@ def build_events(context):
         # Prefer a title that was not written in capitals: its casing is reliable.
         title = next((t for t in event["source_names"] if not t.isupper()), event["source_names"][0])
         series, artist = split_event_text(title, context["known_series"])
+        name_part, artist = artist or event["artist"], event.get("artist") or artist
         year = event["event_date"][:4]
         rows.append({
             "event_id": new_id,
-            "event_name": f"{series} {year} · {artist}" if series else artist,
+            "event_name": f"{series} {year} · {name_part}" if series else name_part,
             "series": series or "",
             "artist": artist,
             "venue": event["venue"],

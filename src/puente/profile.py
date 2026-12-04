@@ -37,6 +37,10 @@ TYPE_RULES = [
 
 YES_NO = {"si", "sí", "no", "yes", "true", "false"}
 
+# Extra keys that only a malformed row carries.
+PROBLEM = "_problem"
+ORIGINAL = "_original_line"
+
 
 def detect_dialect(path):
     """
@@ -55,12 +59,26 @@ def detect_dialect(path):
     return encoding, delimiter
 
 
+def set_aside(header, values, delimiter):
+    """
+    A row with the wrong number of fields cannot be read: its values may sit in the
+    wrong columns. Its columns are left empty and the original text is kept.
+    """
+    return {**dict.fromkeys(header, ""),
+            PROBLEM: f"wrong number of fields: {len(values)} for {len(header)} columns",
+            ORIGINAL: delimiter.join(values)}
+
+
 def read_rows(path):
-    """Return the header and the rows of a CSV file."""
+    """Return the header and the rows of a CSV file. Malformed rows come back empty."""
     encoding, delimiter = detect_dialect(path)
     with open(path, encoding=encoding, newline="") as f:
-        reader = csv.DictReader(f, delimiter=delimiter)
-        return reader.fieldnames, list(reader)
+        reader = csv.reader(f, delimiter=delimiter)
+        header = next(reader, [])
+        rows = [dict(zip(header, values)) if len(values) == len(header)
+                else set_aside(header, values, delimiter)
+                for values in reader if values]  # blank lines are skipped
+    return header, rows
 
 
 def guess_type(values):

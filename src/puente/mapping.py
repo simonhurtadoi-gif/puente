@@ -144,7 +144,7 @@ def print_proposal(proposal):
     for m in proposal["mappings"]:
         target = " + ".join(m["target_fields"]) or "(no target)"
         print(f"\n{m['source_column']}  ->  {target}   [{m['confidence']:.2f}]")
-        print(f"   transform: {m['transformation']}")
+        print(f"   model's note (not executed): {m['transformation']}")
         print(f"   reason:    {m['reason']}")
     if proposal.get("value_proposals"):
         print("\nCategory values:")

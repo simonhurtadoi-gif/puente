@@ -1,0 +1,15 @@
+event_key,existing_event_id,action,event_name,series,artist,venue,event_date
+EVT-0004,EVT-0004,match_existing,Festival Marea 2026 · Día 1,Festival Marea,Varios,Parc del Fòrum,2026-07-09
+EVT-0005,EVT-0005,match_existing,Festival Marea 2026 · Día 2,Festival Marea,Varios,Parc del Fòrum,2026-07-10
+EVT-0006,EVT-0006,match_existing,Festival Marea 2026 · Día 3,Festival Marea,Varios,Parc del Fòrum,2026-07-11
+EVT-0007,EVT-0007,match_existing,Ciclo Faro 2026 · Noche 1 · Lúa Norte,Ciclo Faro,Lúa Norte,Jardins del Castell,2026-07-17
+EVT-0008,EVT-0008,match_existing,Ciclo Faro 2026 · Noche 2 · Los Ríos Lentos,Ciclo Faro,Los Ríos Lentos,Jardins del Castell,2026-07-21
+EVT-0009,EVT-0009,match_existing,Ciclo Faro 2026 · Noche 3 · Trío Niebla Azul,Ciclo Faro,Trío Niebla Azul,Jardins del Castell,2026-07-25
+EVT-0010,EVT-0010,match_existing,Ciclo Faro 2026 · Noche 4 · Cobre Lunar,Ciclo Faro,Cobre Lunar,Jardins del Castell,2026-07-29
+EVT-0011,EVT-0011,match_existing,Ciclo Faro 2026 · Noche 5 · Banda Sal,Ciclo Faro,Banda Sal,Jardins del Castell,2026-08-02
+NEW-E1,,create,Ciclo Faro 2026 · Noche 6 · Ámbar Völt,Ciclo Faro,Ámbar Völt,Jardins del Castell,2026-08-06
+NEW-E2,,create,Ciclo Faro 2026 · Noche 7 · Duo Brisa,Ciclo Faro,Duo Brisa,Jardins del Castell,2026-08-10
+NEW-E3,,create,Ciclo Faro 2026 · Noche 8 · El Faro Big Band,Ciclo Faro,El Faro Big Band,Jardins del Castell,2026-08-14
+NEW-E4,,create,Marea Afterparty · Vexa Orlín,Marea Afterparty,Vexa Orlín,Sala Vidriera,2026-07-10
+NEW-E5,,create,Lúa Norte · Sala Vidriera,Lúa Norte,Lúa Norte,Sala Vidriera,2026-11-06
+NEW-E6,,create,Festival Marea 2027 · Día 1,Festival Marea,Varios,Parc del Fòrum,2027-07-08
