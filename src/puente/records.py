@@ -81,6 +81,31 @@ def text_in(row, columns):
         (row[columns[0]] or "") if columns else "")
 
 
+EURO = {"EUR", "EURO", "EUROS", "€"}
+CURRENCIES = EURO | {"PLN", "ZŁ", "USD", "$", "GBP", "£", "CHF", "SEK", "NOK", "DKK",
+                     "CZK", "HUF", "RON"}
+
+
+def foreign_prices(rows):
+    """
+    {row index: why its price cannot be taken as euros}.
+
+    A currency column is recognised by its values, whatever its name and whether or not
+    it is mapped. Nothing is converted: an exchange rate would be an invented number.
+    """
+    found = {}
+    for column in (rows[0] if rows else []):
+        values = [(row.get(column) or "").strip().upper() for row in rows]
+        filled = [v for v in values if v]
+        if not filled or sum(v in CURRENCIES for v in filled) < 0.9 * len(filled):
+            continue
+        for index, value in enumerate(values):
+            if value not in EURO:
+                found[index] = (f"price is not in euros: {column} says {value}" if value
+                                else f"currency of the price is not stated: {column} is empty")
+    return found
+
+
 def load_records(mapping, source=DEFAULT_SOURCE):
     """Return one cleaned record per source row, in file order."""
     _, rows = read_rows(source)
@@ -114,6 +139,7 @@ def load_records(mapping, source=DEFAULT_SOURCE):
         reader(f"tickets.{f}") for f in
         ("source_ticket_ref", "ticket_type", "price_eur", "status", "attendee_name"))
 
+    foreign = foreign_prices(rows)
     records = []
     for index, row in enumerate(rows):
         if same_column:
@@ -147,6 +173,7 @@ def load_records(mapping, source=DEFAULT_SOURCE):
             "status": category("tickets.status", status(row), n.normalize_status),
             "attendee_name": n.full_name(attendee(row)),
             "problem": row.get(PROBLEM),
+            "currency_problem": foreign.get(index),
             "raw": row,
         })
     return records

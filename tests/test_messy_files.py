@@ -141,3 +141,16 @@ def test_two_date_columns_are_not_combined():
     with pytest.raises(ValueError, match="several columns"):
         records.source_columns(two_columns("bought", "paid"), "orders.order_datetime", rows)
 
+
+def test_a_price_in_another_currency_is_not_taken_as_euros():
+    rows = [{"Waluta": "EUR", "x": "1"}] * 18 + [{"Waluta": "PLN", "x": "2"},
+                                                 {"Waluta": "", "x": "3"}]
+    found = records.foreign_prices(rows)
+    assert found == {18: "price is not in euros: Waluta says PLN",
+                     19: "currency of the price is not stated: Waluta is empty"}
+
+
+def test_a_column_that_is_not_about_currency_holds_nothing():
+    rows = [{"city": "Barcelona", "empty": ""}, {"city": "CHF", "empty": ""}]
+    assert records.foreign_prices(rows) == {}
+

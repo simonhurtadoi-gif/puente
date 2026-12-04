@@ -84,6 +84,8 @@ def hold_reasons(records, event_of, buyer_of, warehouse, source_system):
             held[r["row"]] = "buyer cannot be identified: one word, no email or phone"
         elif missing:
             held[r["row"]] = "missing or unreadable: " + ", ".join(missing)
+        elif r.get("currency_problem"):
+            held[r["row"]] = r["currency_problem"]
         elif event_of[r["row"]]["method"] == "unresolved":
             held[r["row"]] = "event unresolved: " + event_of[r["row"]]["reason"]
         elif ticket_refs[r["ticket_ref"]] > 1:

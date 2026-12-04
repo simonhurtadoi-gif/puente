@@ -15,7 +15,7 @@ from pathlib import Path
 from puente import keys, mapping, transforms, values
 from puente import normalize as n
 from puente.profile import PROBLEM, detect_dialect, profile_csv, read_rows
-from puente.records import FROM_EVENT_NAME, LOADED_FIELDS
+from puente.records import FROM_EVENT_NAME, LOADED_FIELDS, foreign_prices
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "recipes"
@@ -240,6 +240,7 @@ def load_records(recipe, source):
 
     first, last = NAME_FIELDS
     one_name_column = first in plan and last in plan and plan[first][0] == plan[last][0]
+    foreign = foreign_prices(rows)
     records = []
     for index, row in enumerate(rows):
         name = raw(row, first) if one_name_column else f"{raw(row, first)} {raw(row, last)}"
@@ -268,6 +269,7 @@ def load_records(recipe, source):
             "status": value(row, "tickets.status"),
             "attendee_name": value(row, "tickets.attendee_name"),
             "problem": row.get(PROBLEM),
+            "currency_problem": foreign.get(index),
             "raw": row,
         })
     return records

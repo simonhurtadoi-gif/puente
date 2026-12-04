@@ -237,7 +237,33 @@ measure, with no human event decisions.
   recipe. Not tested beyond reading that rule in the code.
 
 Reproduce with
-`python eval/compare_ticketera_e_after.py output/ticketera_e/after_dates`.
+`python eval/compare_ticketera_e_after.py output/ticketera_e/after_dates`, with the
+code of commit `6089217`.
+
+### After the currency check (not blind)
+
+A column whose values are currency codes is now recognised, mapped or not. A row whose
+price is not stated in euros is held back with that reason. Nothing is converted.
+Files B, C and D give the same cleaned records and no row held for currency.
+
+Same file and mapping as above, no human event decisions.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Tickets built | 411 | 407, all expected |
+| Prices in PLN built as euros | 4 of 6 | 0 of 6 |
+| Rows held back | 505 | 509; 5 name the currency as the reason |
+| Tickets written to load files | 0 | 0: "no event is created twice" still fails |
+| New events proposed (6 true) | 23 | 23 |
+
+- The currency is only recognised in a column of its own, from a short list of codes.
+  A price written with another currency inside the price cell was already unreadable.
+  A file with a foreign currency and nothing saying so cannot be detected.
+- A row with an empty currency cell is held too. In this file no expected ticket has
+  one.
+
+Reproduce with
+`python eval/compare_ticketera_e_after.py output/ticketera_e/after_currency`.
 
 ## Recipes
 

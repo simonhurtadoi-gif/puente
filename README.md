@@ -292,9 +292,12 @@ merged into that customer. In the case inspected they share a surname.
 
 The date fixes (a date and a time in two columns, and the Polish way of writing an
 hour) let tickets be built, but **this file still cannot be loaded**: some new events
-would be created twice, and the check stops the load. Of the 411 tickets built, 4 are
-priced in PLN and were read as euros, because the currency column has no target field.
+would be created twice, and the check stops the load. Of the 411 tickets built, 4 were
+priced in PLN and read as euros, because the currency column has no target field.
 No human event decisions were given.
+
+A later currency check holds those rows back, without converting anything: 407 tickets
+are built, all expected, and none in PLN. The file still cannot be loaded.
 
 ### Recipes and format changes
 
@@ -365,8 +368,9 @@ assignments and it was not met, see below.
 - **A title above the header hid the whole table.** The separator was guessed from the
   first line, so a Polish report became one column. The header is now searched for in
   the first records, and the lines above it are listed.
-- **Prices in another currency pass as euros.** Nothing reads the currency column of
-  the Polish file. Not fixed.
+- **Prices in another currency passed as euros.** Nothing read the currency column of
+  the Polish file. A currency column is now recognised by its values, and rows not in
+  euros are held back. A foreign price with nothing saying so still cannot be seen.
 - **Cashless still assigns some spending to the wrong person.** 269.50 EUR, from 6
   wristbands whose ticket code was mistyped into the valid ticket of someone who wore
   none. The files hold nothing that contradicts it. A check at activation time, such as
