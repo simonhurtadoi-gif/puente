@@ -236,6 +236,8 @@ This is not an independent test: the file was written with knowledge of the code
 the fixes were made after seeing it fail. It shows what broke and that it is repaired,
 not how a third platform would do. The fixes for the third platform (below) later
 raised the rules-only result to 890 tickets, with 3 human event decisions for the rest.
+The event rules written for the fourth platform raised it to all 1,055 tickets with no
+human decision.
 
 ### A third platform, loaded blind
 
@@ -259,26 +261,29 @@ run was made before changing anything, with the mapping approved as proposed.
 answers. Of the 227 expected tickets still held, 206 wait for a person to translate a
 category word, 12 share their ticket code with a cancellation line, which is not
 supported, and 9 are festival days that need an event decision. Reproduce the second
-column with `python -m puente.run --source data/source/ticketera_d_export.csv ...` and
-`python eval/compare_ticketera_d.py <output folder> --original`.
+column with the code of commit `96c3996`,
+`python -m puente.run --source data/source/ticketera_d_export.csv ...` and
+`python eval/compare_ticketera_d.py <output folder> --original`. With the later event
+rules, the same file gives 492 tickets, the right event on 710 of 710 rows and 4 new
+events.
 
-### A fourth platform: blind, then two rounds of fixes
+### A fourth platform: blind, then rounds of fixes
 
 `ticketera_e` is an invented Polish report: tab separated, with a title and three more
 lines above the header. 936 records, 827 expected tickets.
 
-| Measure | Blind run | After the reading fix, same file | After the date fixes, same file |
-| --- | --- | --- | --- |
-| Records and columns read (936, 26) | 968 and 1 | 936 and 26 | same |
-| Run with the mapping as proposed | finishes, nothing mapped | crashes: two columns fill the purchase date | finishes |
-| Tickets built (827 expected) | 0 | 0 | 411 |
-| Tickets written to load files | 0 | 0 | 0: one check failed |
-| Columns mapped exactly right | 0 of 26 | 24 of 26 (new proposal) | same proposal |
-| Precision of merges with existing people | nothing to merge | 411 of 417 rows | same |
-| Recall of existing people | 0 | 411 of 429 rows | same |
-| New people grouped exactly right | 0 of 127 | 123 of 127 | same |
-| Rows with the right event | 0 of 827 | 0 of 827 | 260 of 827 |
-| New events proposed (6 true) | 0 | 0 | 23 |
+| Measure | Blind run | After the reading fix | After the date fixes | After the event rules |
+| --- | --- | --- | --- | --- |
+| Records and columns read (936, 26) | 968 and 1 | 936 and 26 | same | same |
+| Run with the mapping as proposed | finishes, nothing mapped | crashes: two columns fill the purchase date | finishes | finishes |
+| Tickets built (827 expected) | 0 | 0 | 411 | 568, none unexpected |
+| Tickets written to load files | 0 | 0 | 0: one check failed | 568 |
+| Columns mapped exactly right | 0 of 26 | 24 of 26 (new proposal) | same proposal | same proposal |
+| Precision of merges with existing people | nothing to merge | 411 of 417 rows | same | same |
+| Recall of existing people | 0 | 411 of 429 rows | same | same |
+| New people grouped exactly right | 0 of 127 | 123 of 127 | same | same |
+| Rows with the right event | 0 of 827 | 0 of 827 | 260 of 827 | 684 of 827 |
+| New events proposed (6 true) | 0 | 0 | 23 | 6 |
 
 **Only the first column is a blind result.** The second column, below the first two
 measures, comes from a run where the purchase time column was unmapped by hand to get past
@@ -298,6 +303,13 @@ No human event decisions were given.
 
 A later currency check holds those rows back, without converting anything: 407 tickets
 are built, all expected, and none in PLN. The file still cannot be loaded.
+
+New event rules (last column) make the file load: no human event decisions were given.
+**What loads is not all correct.** Of the 568 tickets, 12 refunded ones load as valid,
+because the refund date column and refund lines are not read, and 23 have the wrong
+buyer. The other 259 expected tickets are held, mostly because one channel word has no
+translation or a Polish festival day needs a person's decision. These rules were
+written while looking at this file's events.
 
 ### Recipes and format changes
 
@@ -368,6 +380,9 @@ assignments and it was not met, see below.
 - **A title above the header hid the whole table.** The separator was guessed from the
   first line, so a Polish report became one column. The header is now searched for in
   the first records, and the lines above it are listed.
+- **One new event was created several times.** Venue spellings and titles in Polish
+  gave 23 new events where 6 were true. Titles are now also joined by the rare words
+  they share.
 - **Prices in another currency passed as euros.** Nothing read the currency column of
   the Polish file. A currency column is now recognised by its values, and rows not in
   euros are held back. A foreign price with nothing saying so still cannot be seen.

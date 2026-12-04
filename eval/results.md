@@ -263,7 +263,56 @@ Same file and mapping as above, no human event decisions.
   one.
 
 Reproduce with
-`python eval/compare_ticketera_e_after.py output/ticketera_e/after_currency`.
+`python eval/compare_ticketera_e_after.py output/ticketera_e/after_currency`, with the
+code of commit `59a4539`.
+
+### After the event rules (not blind)
+
+Four rules, all in code, with no word lists for Polish:
+
+- Venues are recognised as warehouse venues before rows are grouped, and a note in
+  parentheses no longer separates two spellings.
+- An event of the warehouse is matched if the artist's whole name (two words or more)
+  is in every title, on the same date and venue.
+- Titles of the same date and venue are one event if they share two consecutive words
+  seen on at most two dates in the file.
+- Joining repeats until nothing changes.
+
+Same mapping as above, approved only to measure, no human event decisions.
+
+| `ticketera_e` | Before | After |
+| --- | --- | --- |
+| Tickets built / written to load files | 407 / 0 | 568 / 568 |
+| Checks passed | 19 of 20 | 20 of 20 |
+| Rows with the right event | 260 of 827 | 684 of 827 |
+| New events (6 true) | 23 proposed | 6, in the load files |
+| Loaded tickets with the right event | n/a | 568 of 568 |
+| Loaded tickets with the right buyer | n/a | **545 of 568** |
+| Loaded tickets with the right status | n/a | **556 of 568** (12 refunds load as valid) |
+| New people in the load files (127 true) | n/a | 103 |
+| Open events for a person to decide | n/a | 11 groups, some of them not tickets |
+
+The same rules on the earlier files, run with the old and the new code:
+
+| | Before | After |
+| --- | --- | --- |
+| `ticketera_b`: tickets, rows held | 2,191, 0 | same |
+| `ticketera_c`: rows with the right event | 899 of 1,065 | 1,065 of 1,065 |
+| `ticketera_c`: tickets, rows held, no decisions | 890, 165 | 1,055, 0 |
+| `ticketera_d`: rows with the right event | 699 of 710 | 710 of 710 |
+| `ticketera_d`: tickets built | 483 | 492, none unexpected |
+| `ticketera_d`: new events in the load files (4 true) | 4 | 4 |
+
+- The rules were written while looking at `ticketera_e`. C and D improving is a useful
+  check, but neither is a file nobody had seen.
+- Risk: in a file where a series appears on only one or two dates, two different
+  events of that series on the same date and venue could be joined. None of these
+  files tests it.
+- Recipe figures elsewhere in this document were measured before these rules and were
+  not repeated.
+
+Reproduce with
+`python eval/compare_ticketera_e_after.py output/ticketera_e/after_events`.
 
 ## Recipes
 

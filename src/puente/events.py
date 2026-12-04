@@ -3,7 +3,7 @@ Match source events to existing events by date, venue and artist. Deterministic.
 """
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 
 from puente import normalize as n
@@ -23,7 +23,16 @@ def venue_words(venue):
 
 
 def venue_similarity(a, b):
-    """Compare venues word by word, ignoring order: 'Castell (Jardins)' = 'Jardins del Castell'."""
+    """
+    Compare venues word by word, ignoring order: 'Castell (Jardins)' = 'Jardins del Castell'.
+    Text in parentheses may be a note, such as a city, so venues are also compared
+    without it.
+    """
+    bare_a, bare_b = (re.sub(r"\([^)]*\)", " ", v) for v in (a, b))
+    return max(word_similarity(a, b), word_similarity(bare_a, bare_b))
+
+
+def word_similarity(a, b):
     short, long = sorted((venue_words(a), venue_words(b)), key=len)
     if not short:
         return 0.0
@@ -65,6 +74,64 @@ def same_artist(a, b):
     return similarity(a, b) >= ARTIST_THRESHOLD
 
 
+def title_words(text):
+    return re.findall(r"[a-z0-9]+", n.strip_accents(text or "").lower())
+
+
+def word_pairs(text):
+    words = title_words(text)
+    return set(zip(words, words[1:]))
+
+
+# Two words seen together on more dates than this belong to a series, not to one event.
+RARE_PAIR_DATES = 2
+
+
+def merge_by_title(groups, records):
+    """
+    Join groups of the same date and venue whose titles share two consecutive words
+    that are rare in the file: 'Cykl Faro: Duo Brisa' and 'FARO 2026 / DUO BRISA' share
+    'duo brisa'. Words of the series appear on many dates and words of the venue say
+    nothing about the event, so neither counts.
+    """
+    dates = defaultdict(set)
+    for record in records:
+        for pair in word_pairs(record["event_text"]):
+            dates[pair].add(record["event_date"])
+
+    def telling(group):
+        place = set(title_words(group["venue"]))
+        return {pair for name in group["source_names"] for pair in word_pairs(name)
+                if len(dates[pair]) <= RARE_PAIR_DATES and not set(pair) <= place}
+
+    def belong_together(a, b):
+        return (a["event_date"] and a["event_date"] == b["event_date"]
+                and venue_similarity(a["venue"], b["venue"]) >= VENUE_THRESHOLD
+                and telling(a) & telling(b))
+
+    def absorb(kept, group):
+        if group["series"] and not kept["series"]:
+            # A title with a known series was read better: keep its reading.
+            kept["series"], kept["artist"] = group["series"], group["artist"]
+        kept["source_names"] += [name for name in group["source_names"]
+                                 if name not in kept["source_names"]]
+        kept["rows"] = sorted(kept["rows"] + group["rows"])
+        kept["venues"] += group["venues"]
+
+    # Repeat until nothing changes: a third title may connect two groups.
+    while True:
+        merged = []
+        for group in groups:
+            kept = next((m for m in merged if belong_together(m, group)), None)
+            if kept:
+                absorb(kept, group)
+            else:
+                merged.append(group)
+        if len(merged) == len(groups):
+            return merged
+        groups = merged
+
+
 def group_events(records, known_series):
     """Group source rows that describe the same event, however it is written."""
     groups = []
@@ -89,9 +156,21 @@ def group_events(records, known_series):
             group["source_names"].append(record["event_text"])
         group["rows"].append(record["row"])
         group["venues"][record["venue"]] += 1
+    groups = merge_by_title(groups, records)
     for group in groups:
         group["venue"] = group.pop("venues").most_common(1)[0][0]
     return groups
+
+
+def named_in_titles(artist, titles):
+    """
+    Is the whole name of the artist written in every title? Only names of two words or
+    more: a single word is too easily part of something else.
+    """
+    name = title_words(artist)
+    if len(name) < 2 or not titles:
+        return False
+    return all(f" {' '.join(name)} " in f" {' '.join(title_words(t))} " for t in titles)
 
 
 def match_event(group, existing):
@@ -102,6 +181,9 @@ def match_event(group, existing):
     matches = [e for e in same_place if same_artist(e["artist"], group["artist"])]
     if len(matches) == 1:
         return matches[0]["event_id"], "existing", "same date, venue and artist"
+    named = [e for e in same_place if named_in_titles(e["artist"], group["source_names"])]
+    if not matches and len(named) == 1:
+        return named[0]["event_id"], "existing", "same date and venue, artist named in the title"
     if same_place:
         ids = ", ".join(e["event_id"] for e in same_place)
         return None, "unresolved", f"same date and venue as {ids} but the artist does not settle it"
@@ -120,6 +202,12 @@ def decision_key(group):
     return f"{group['event_date']} | " + " / ".join(sorted(group["source_names"]))
 
 
+def warehouse_venue(venue, known_venues):
+    """The warehouse spelling of a venue when we recognise it, otherwise as written."""
+    return next((known for known in known_venues
+                 if venue_similarity(known, venue) >= VENUE_THRESHOLD), venue)
+
+
 def resolve_events(records, existing, decisions=None):
     """
     decisions: {decision_key: existing event_id or "new"}, made by a human for events
@@ -127,14 +215,14 @@ def resolve_events(records, existing, decisions=None):
     """
     known_series = {e["series"] for e in existing if e["series"]}
     known_venues = list(dict.fromkeys(e["venue"] for e in existing))
+    # Recognise venues before grouping: two spellings may each be close to the
+    # warehouse one without being close to each other.
+    spelled = {venue: warehouse_venue(venue, known_venues)
+               for venue in {r["venue"] for r in records}}
+    records = [{**r, "venue": spelled[r["venue"]]} for r in records]
     events = []
     for number, group in enumerate(group_events(records, known_series), start=1):
         event_id, method, reason = match_event(group, existing)
-        # Use the warehouse spelling of the venue when we recognise it.
-        for venue in known_venues:
-            if venue_similarity(venue, group["venue"]) >= VENUE_THRESHOLD:
-                group["venue"] = venue
-                break
         candidates = [e["event_id"] for e in places_taken(group, existing)]
         choice = (decisions or {}).get(decision_key(group))
         if method == "unresolved" and choice in candidates:

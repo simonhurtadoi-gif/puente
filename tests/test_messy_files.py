@@ -154,3 +154,46 @@ def test_a_column_that_is_not_about_currency_holds_nothing():
     rows = [{"city": "Barcelona", "empty": ""}, {"city": "CHF", "empty": ""}]
     assert records.foreign_prices(rows) == {}
 
+
+def event_rows(*titles, venue="Jardins del Castell"):
+    return [{"row": i, "event_text": title, "artist": "", "event_date": day,
+             "venue": venue} for i, (title, day) in enumerate(titles)]
+
+
+def test_a_note_in_parentheses_does_not_change_the_venue():
+    assert events.venue_similarity("Forum Park (Barcelona)", "Parc del Fòrum") >= 0.75
+    assert events.venue_similarity("Sala Apolo", "Parc del Fòrum") < 0.75
+
+
+def test_an_artist_named_in_the_title_is_the_warehouse_event():
+    existing = [{"event_id": "EVT-1", "artist": "Duo Brisa", "venue": "Jardins del Castell",
+                 "event_date": "2026-08-10", "series": "Ciclo Faro"}]
+    rows = event_rows(("Cykl Faro – koncert: Duo Brisa", "2026-08-10"))
+    assert events.resolve_events(rows, existing)[0]["event_id"] == "EVT-1"
+
+
+def test_titles_sharing_rare_words_are_one_event_but_series_words_are_not_enough():
+    rows = event_rows(("Cykl Faro: Duo Brisa", "2026-08-10"),
+                      ("FARO 2026 / DUO BRISA", "2026-08-10"),
+                      ("Cykl Faro: Banda Sal", "2026-08-10"),
+                      ("Cykl Faro: Lua Norte", "2026-07-17"),
+                      ("Cykl Faro: Cobre Lunar", "2026-07-29"))
+    found = events.group_events(rows, set())
+    assert [g["rows"] for g in found] == [[0, 1], [2], [3], [4]]
+
+
+def test_two_spellings_of_a_warehouse_venue_make_one_new_event():
+    existing = [{"event_id": "EVT-1", "artist": "Banda Sal", "venue": "Jardins del Castell",
+                 "event_date": "2026-08-02", "series": "Ciclo Faro"}]
+    rows = event_rows(("Duo Brisa", "2026-08-10"), ("Duo Brisa", "2026-08-10"))
+    rows[0]["venue"] = "Jardins del Castell, Barcelona"
+    rows[1]["venue"] = "Ogrody Zamkowe (Jardins del Castell)"
+    found = events.resolve_events(rows, existing)
+    assert [e["rows"] for e in found] == [[0, 1]]
+
+
+def test_a_third_title_connects_two_groups():
+    rows = event_rows(("Duo Brisa", "2026-08-10"), ("Noche Magica", "2026-08-10"),
+                      ("Noche Magica con Duo Brisa", "2026-08-10"))
+    assert [g["rows"] for g in events.group_events(rows, set())] == [[0, 1, 2]]
+
