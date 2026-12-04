@@ -131,6 +131,7 @@ def plain_date_text(value):
     text = " ".join((value or "").split())
     text = re.sub(r"^(mo|di|mi|do|fr|sa|so)\.?,\s*", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\s*uhr$", "", text, flags=re.IGNORECASE)
+    text = re.sub(r",?\s*\bgodz\.\s*(?=\d{1,2}:)", " ", text, flags=re.IGNORECASE)  # Polish
     text = re.sub(r",\s*(?=\d{1,2}:)", " ", text)
 
     def numbered(match):
@@ -139,6 +140,11 @@ def plain_date_text(value):
             return match[0]
         return f"{match[1]}.{GERMAN_MONTHS.index(word) + 1}.{match[3]}"
     return re.sub(r"^(\d{1,2})\.\s*([^\W\d_]+)\s+(\d{4})", numbered, text)
+
+
+def is_time(value):
+    """A time of day on its own, with or without seconds."""
+    return bool(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?", (value or "").strip()))
 
 
 def read_formats(value, input_formats, output_format):

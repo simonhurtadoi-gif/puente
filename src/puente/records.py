@@ -20,9 +20,13 @@ def load_mapping(path=MAPPING_FILE):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def columns_for(mapping, field):
+    return [m["source_column"] for m in mapping["mappings"] if field in m["target_fields"]]
+
+
 def column_for(mapping, field):
     """Return the source column that fills a target field, or None."""
-    columns = [m["source_column"] for m in mapping["mappings"] if field in m["target_fields"]]
+    columns = columns_for(mapping, field)
     if len(columns) > 1:
         raise ValueError(f"{field} is filled by several columns: {columns}")
     return columns[0] if columns else None
@@ -50,13 +54,40 @@ def fields_not_loaded(mapping):
     return ignored
 
 
+def holds_times(rows, column):
+    """Are most filled values of this column a time of day?"""
+    filled = [row[column] for row in rows if (row[column] or "").strip()]
+    return bool(filled) and sum(map(n.is_time, filled)) > len(filled) / 2
+
+
+def source_columns(mapping, field, rows):
+    """
+    The columns that fill a field, in the order their values are joined.
+
+    Usually one. The purchase date and its time may come in two columns; any other
+    pair is refused, because code cannot know how to combine it.
+    """
+    columns = columns_for(mapping, field)
+    if field == "orders.order_datetime" and len(columns) == 2:
+        times = [c for c in columns if holds_times(rows, c)]
+        if len(times) == 1:
+            return sorted(columns, key=lambda c: c in times)  # the date first
+    column = column_for(mapping, field)
+    return [column] if column else []
+
+
+def text_in(row, columns):
+    return " ".join((row[c] or "") for c in columns).strip() if len(columns) > 1 else (
+        (row[columns[0]] or "") if columns else "")
+
+
 def load_records(mapping, source=DEFAULT_SOURCE):
     """Return one cleaned record per source row, in file order."""
     _, rows = read_rows(source)
 
     def reader(field):
-        column = column_for(mapping, field)
-        return lambda row: (row[column] or "") if column else ""
+        columns = source_columns(mapping, field, rows)
+        return lambda row: text_in(row, columns)
 
     first, email, phone = (reader(f"individuals.{f}") for f in ("first_name", "email", "phone"))
     last = reader("individuals.last_name")
@@ -135,14 +166,17 @@ def unreadable_values(mapping, source):
     Returns [{field, column, unreadable, filled, examples}].
     """
     records = load_records(mapping, source)
+    rows = [r["raw"] for r in records]
     found = []
     for key, field in CHECKED.items():
-        column = column_for(mapping, field)
-        if not column:
+        columns = source_columns(mapping, field, rows)
+        if not columns:
             continue
-        filled = [r for r in records if (r["raw"][column] or "").strip()]
-        failed = [r["raw"][column] for r in filled if r[key] is None]
+        filled = [(r, text_in(r["raw"], columns)) for r in records]
+        filled = [(r, text) for r, text in filled if text.strip()]
+        failed = [text for r, text in filled if r[key] is None]
         if failed:
-            found.append({"field": field, "column": column, "unreadable": len(failed),
+            found.append({"field": field, "column": " + ".join(columns),
+                          "unreadable": len(failed),
                           "filled": len(filled), "examples": list(dict.fromkeys(failed))[:3]})
     return found

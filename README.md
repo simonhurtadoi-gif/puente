@@ -262,24 +262,26 @@ supported, and 9 are festival days that need an event decision. Reproduce the se
 column with `python -m puente.run --source data/source/ticketera_d_export.csv ...` and
 `python eval/compare_ticketera_d.py <output folder> --original`.
 
-### A fourth platform: blind, then the reading fix
+### A fourth platform: blind, then two rounds of fixes
 
 `ticketera_e` is an invented Polish report: tab separated, with a title and three more
 lines above the header. 936 records, 827 expected tickets.
 
-| Measure | Blind run | After the reading fix, same file |
-| --- | --- | --- |
-| Records and columns read (936, 26) | 968 and 1 | 936 and 26 |
-| Run with the mapping as proposed | finishes, nothing mapped | crashes: two columns fill the purchase date |
-| Tickets built (827 expected) | 0 | 0 |
-| Columns mapped exactly right | 0 of 26 | 24 of 26 (new proposal) |
-| Precision of merges with existing people | nothing to merge | 411 of 417 rows |
-| Recall of existing people | 0 | 411 of 429 rows |
-| New people grouped exactly right | 0 of 127 | 123 of 127 |
-| Rows with the right event | 0 of 827 | 0 of 827 |
+| Measure | Blind run | After the reading fix, same file | After the date fixes, same file |
+| --- | --- | --- | --- |
+| Records and columns read (936, 26) | 968 and 1 | 936 and 26 | same |
+| Run with the mapping as proposed | finishes, nothing mapped | crashes: two columns fill the purchase date | finishes |
+| Tickets built (827 expected) | 0 | 0 | 411 |
+| Tickets written to load files | 0 | 0 | 0: one check failed |
+| Columns mapped exactly right | 0 of 26 | 24 of 26 (new proposal) | same proposal |
+| Precision of merges with existing people | nothing to merge | 411 of 417 rows | same |
+| Recall of existing people | 0 | 411 of 429 rows | same |
+| New people grouped exactly right | 0 of 127 | 123 of 127 | same |
+| Rows with the right event | 0 of 827 | 0 of 827 | 260 of 827 |
+| New events proposed (6 true) | 0 | 0 | 23 |
 
 **Only the first column is a blind result.** The second column, below the first two
-rows, comes from a run where the purchase time column was unmapped by hand to get past
+measures, comes from a run where the purchase time column was unmapped by hand to get past
 the crash. No ticket is built because Polish event dates cannot be read, and without
 the time no purchase date can either. The mappings were approved only to measure.
 
@@ -287,6 +289,12 @@ The reading fix was written after seeing the answers. It does not touch how valu
 people are handled, so those figures are the first look at the `ticketera_d` fixes on
 other data. They show a gap: all 6 new people who share a customer's email were still
 merged into that customer. In the case inspected they share a surname.
+
+The date fixes (a date and a time in two columns, and the Polish way of writing an
+hour) let tickets be built, but **this file still cannot be loaded**: some new events
+would be created twice, and the check stops the load. Of the 411 tickets built, 4 are
+priced in PLN and were read as euros, because the currency column has no target field.
+No human event decisions were given.
 
 ### Recipes and format changes
 
@@ -357,6 +365,8 @@ assignments and it was not met, see below.
 - **A title above the header hid the whole table.** The separator was guessed from the
   first line, so a Polish report became one column. The header is now searched for in
   the first records, and the lines above it are listed.
+- **Prices in another currency pass as euros.** Nothing reads the currency column of
+  the Polish file. Not fixed.
 - **Cashless still assigns some spending to the wrong person.** 269.50 EUR, from 6
   wristbands whose ticket code was mistyped into the valid ticket of someone who wore
   none. The files hold nothing that contradicts it. A check at activation time, such as
@@ -373,6 +383,8 @@ assignments and it was not met, see below.
 - Only CSV files are read, no `.xlsx`. Separator and encoding are guessed by simple
   rules (the separator that gives the most regular table in the first 50 records, with
   lines less than half as wide above the header skipped; UTF-8, otherwise Windows-1252).
+- A purchase date and time in two columns are joined when mapping, but recipes still
+  refuse two columns for one field.
 - Discovery only accepts a relationship if every value is found, so one orphan row
   hides it. Categories are limited to values already in the warehouse.
 - A column that is renamed and changes format at once is seen as one missing and one

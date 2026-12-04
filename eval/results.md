@@ -198,7 +198,46 @@ answers were opened.
 | Possible duplicate flags pointing to the right person | 0 of 5 |
 | Rows removed as duplicates | 20: 17 of 17 exact, 2 of 14 in case or spacing, 1 repeated header |
 
-Reproduce with `python eval/compare_ticketera_e_after.py`.
+Reproduce with `python eval/compare_ticketera_e_after.py`, with the code of commit
+`bd474f0`.
+
+### After the date fixes (not blind)
+
+Two changes: a purchase date and a time in two columns are joined (any other pair of
+columns is still refused), and an event time written `godz. 23:30` is understood.
+Date ranges and a month without a day are still not read. Files B, C and D give
+identical cleaned records as before.
+
+Run with the mapping exactly as proposed after the reading fix, approved only to
+measure, with no human event decisions.
+
+| Measure | Result |
+| --- | --- |
+| Run | finishes |
+| Purchase date / event date read | 827 / 811 of 827 |
+| Tickets built / written to load files (827 expected) | 411 / **0**: one check failed |
+| Failed check | "no event is created twice", 5 problems |
+| New events proposed (6 true) | 23, the 6 true ones among them |
+| Rows with the right event | 260 of 827 |
+| Rows held back | 505, of them 420 expected tickets |
+| Built tickets that should not have been | 4: prices in PLN, built as euros |
+| Existing people: precision / recall | 411 of 417 / 411 of 429 rows |
+| New people grouped exactly right | 123 of 127 |
+
+- The main reasons for holding rows: events with the same date and venue as a
+  warehouse event whose artist does not settle it, `Aplikacja mobilna` without a
+  translation, and ticket codes repeated by refund lines.
+- Venues and titles in Polish create the same new event several times.
+- The `Waluta` column has no target field, so nothing stops a price in another
+  currency. The failed check kept these 4 tickets out of the load files, by chance:
+  it is about events.
+- The 16 expected rows without an event date are festival-series nights that only the
+  artist identifies.
+- Recipes still refuse two columns for one field, so this file cannot be saved as a
+  recipe. Not tested beyond reading that rule in the code.
+
+Reproduce with
+`python eval/compare_ticketera_e_after.py output/ticketera_e/after_dates`.
 
 ## Recipes
 

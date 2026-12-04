@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from puente import build, events, normalize as n, people
+from puente import build, events, normalize as n, people, records
 from puente.profile import ORIGINAL, PROBLEM, profile_csv, read_rows
 
 
@@ -111,3 +111,33 @@ def test_a_header_on_the_first_line_stays_the_header(tmp_path):
     source.write_text("a,b,\n1,2,3\n4,5,6\n", encoding="utf-8")  # one unnamed column
     assert read_rows(source)[0] == ["a", "b", ""]
     assert "lines_above_header" not in profile_csv(source)
+
+
+def test_polish_event_times():
+    assert n.parse_date("10.07.2026, godz. 23:30") == "2026-07-10"
+
+
+@pytest.mark.parametrize("written", ["09.07.2026 – 11.07.2026", "lipiec 2026"])
+def test_a_date_that_names_no_single_day_is_not_read(written):
+    assert n.parse_date(written) is None
+
+
+def two_columns(first, second):
+    return {"mappings": [{"source_column": c, "target_fields": ["orders.order_datetime"]}
+                         for c in (first, second)]}
+
+
+@pytest.mark.parametrize("order", [("day", "hour"), ("hour", "day")])
+def test_purchase_date_and_time_in_two_columns(order):
+    rows = [{"day": "12.03.2026", "hour": "19:06"},
+            {"day": "2026-03-11", "hour": "21:14:00"}]
+    columns = records.source_columns(two_columns(*order), "orders.order_datetime", rows)
+    assert [n.parse_datetime(records.text_in(r, columns)) for r in rows] == [
+        "2026-03-12 19:06", "2026-03-11 21:14"]
+
+
+def test_two_date_columns_are_not_combined():
+    rows = [{"bought": "12.03.2026", "paid": "13.03.2026"}]
+    with pytest.raises(ValueError, match="several columns"):
+        records.source_columns(two_columns("bought", "paid"), "orders.order_datetime", rows)
+
