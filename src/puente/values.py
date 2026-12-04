@@ -48,6 +48,8 @@ def source_values(mapping, source):
     _, rows = read_rows(source)
     found = []
     for field in allowed_values(keys.load_schema()):
+        if field not in RULES:
+            continue  # restricted in the schema, but not translated by this version
         for m in mapping["mappings"]:
             if field in m["target_fields"]:
                 counts = Counter((row[m["source_column"]] or "").strip() for row in rows)

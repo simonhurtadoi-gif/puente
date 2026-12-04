@@ -108,7 +108,37 @@ uses code only. One run.
   A column that is renamed and also changes format would show as one missing and one
   new column.
 
-## Where it failed
+## Discovering the target model
+
+Reproduce with `python eval/discovery.py --fresh`. The model gets facts computed from
+the warehouse tables, never `schema/target_schema.json`, which is only the correct
+answer. One run each.
+
+| | warehouse | with 5 trap columns | traps, no table or column names |
+| --- | --- | --- | --- |
+| Primary keys right | 4 of 4 | 4 of 4 | 4 of 4 |
+| ID formats right (code) | 4 of 4 | 4 of 4 | 4 of 4 |
+| Relationships: precision, recall | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 |
+| False overlaps rejected | 3 of 3 | 10 of 10 | 10 of 10 |
+| Closed categories | 3 of 3 | 3 of 3 | 3 of 3, plus 1 extra |
+| Load order levels equal | yes | yes | yes |
+| Model: requests, time, estimated cost | 1, 13 s, $0.05 | 1, 20 s, $0.06 | 1, 32 s, $0.07 |
+
+Pipeline with the schema discovered from the warehouse:
+
+| | ticketera_b | ticketera_c |
+| --- | --- | --- |
+| Same recipe: load files identical to the hand-written schema | yes | yes |
+| New mapping: columns exactly right | 14 of 15 | 17 of 18 |
+| Mapping pipeline: tickets, rows held back | 2,191, 0 | 724, 331 |
+
+- The extra category is the source system column, which holds a single value so far.
+  The pipeline ignores categories it does not translate.
+- **Read the perfect scores with care.** This warehouse is small, synthetic and clean:
+  no orphan references, one format per ID, readable prefixes such as `IND-` that stay
+  even without column names. A reference with a few broken values would be rejected by
+  the code today. The traps were designed by whoever wrote the evidence code.
+
 
 ### Mapping: one partial column
 

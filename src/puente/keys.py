@@ -8,6 +8,7 @@ Run (from the project folder):
 """
 
 import json
+import os
 from graphlib import TopologicalSorter
 from pathlib import Path
 
@@ -15,7 +16,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = ROOT / "schema" / "target_schema.json"
 
 
-def load_schema(path=SCHEMA_FILE):
+def load_schema(path=None):
+    """
+    Read the target model: the file given, else the one named in the PUENTE_SCHEMA
+    environment variable, else the hand-written schema/target_schema.json.
+    """
+    path = path or os.environ.get("PUENTE_SCHEMA") or SCHEMA_FILE
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 

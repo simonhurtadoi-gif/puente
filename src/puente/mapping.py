@@ -11,11 +11,10 @@ import json
 import sys
 from pathlib import Path
 
-from puente import llm, values
+from puente import keys, llm, values
 from puente.profile import DEFAULT_SOURCE, profile_csv
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_FILE = ROOT / "schema" / "target_schema.json"
 OUTPUT = ROOT / "output" / "mapping_proposal.json"
 
 SYSTEM_PROMPT = """\
@@ -108,11 +107,11 @@ def unresolved(columns):
 
 
 def propose_mapping(source=DEFAULT_SOURCE, client=None):
-    schema = json.loads(SCHEMA_FILE.read_text(encoding="utf-8"))
+    schema = keys.load_schema()
     profile = profile_csv(source)
     columns = [c["name"] for c in profile["columns"]]
     # The field descriptions already list the allowed values; values.py handles them.
-    described = {**schema, "objects": {
+    described = {**{k: v for k, v in schema.items() if k != "meta"}, "objects": {
         name: {k: v for k, v in obj.items() if k != "allowed_values"}
         for name, obj in schema["objects"].items()}}
     targets = mappable_fields(schema)

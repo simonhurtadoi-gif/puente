@@ -1,0 +1,12 @@
+event_id,event_name,series,artist,venue,event_date,listing_position
+EVT-0001,Festival Marea 2025 · Día 1,Festival Marea,Varios,Parc del Fòrum,2025-07-10,7
+EVT-0002,Festival Marea 2025 · Día 2,Festival Marea,Varios,Parc del Fòrum,2025-07-11,3
+EVT-0003,Festival Marea 2025 · Día 3,Festival Marea,Varios,Parc del Fòrum,2025-07-12,1
+EVT-0004,Festival Marea 2026 · Día 1,Festival Marea,Varios,Parc del Fòrum,2026-07-09,9
+EVT-0005,Festival Marea 2026 · Día 2,Festival Marea,Varios,Parc del Fòrum,2026-07-10,11
+EVT-0006,Festival Marea 2026 · Día 3,Festival Marea,Varios,Parc del Fòrum,2026-07-11,5
+EVT-0007,Ciclo Faro 2026 · Noche 1 · Lúa Norte,Ciclo Faro,Lúa Norte,Jardins del Castell,2026-07-17,10
+EVT-0008,Ciclo Faro 2026 · Noche 2 · Los Ríos Lentos,Ciclo Faro,Los Ríos Lentos,Jardins del Castell,2026-07-21,4
+EVT-0009,Ciclo Faro 2026 · Noche 3 · Trío Niebla Azul,Ciclo Faro,Trío Niebla Azul,Jardins del Castell,2026-07-25,2
+EVT-0010,Ciclo Faro 2026 · Noche 4 · Cobre Lunar,Ciclo Faro,Cobre Lunar,Jardins del Castell,2026-07-29,6
+EVT-0011,Ciclo Faro 2026 · Noche 5 · Banda Sal,Ciclo Faro,Banda Sal,Jardins del Castell,2026-08-02,8

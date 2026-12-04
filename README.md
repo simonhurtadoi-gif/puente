@@ -45,6 +45,21 @@ it and approves it, and from then on files of that platform load with no model a
   review, breaking). Only what changed is patched, a person approves it, and the old
   version is kept in `recipes/history/`.
 
+## Discovering the target model
+
+The target model does not have to be written by hand. Code reads the warehouse tables
+and gathers facts (unique columns, ID formats, which columns contain the values of
+others). A model says which column is the key, which overlaps are real relationships
+and what each field means. Code checks the answer against the data, and a person
+approves it. The hand-written `schema/target_schema.json` stays the default.
+
+```powershell
+$env:PYTHONPATH="src"
+.\.venv\Scripts\python.exe -m puente.discover
+.\.venv\Scripts\python.exe -m puente.discover --approve --by "Your name"
+$env:PUENTE_SCHEMA="schema/discovered_schema.json"    # use it from now on
+```
+
 ## Demo in 3 steps
 
 Tested with Python 3.15 on Windows (PowerShell). You need an Anthropic API key.
@@ -129,6 +144,7 @@ CSV export
 | `src/puente/transforms.py`, `recipe.py` | The closed library, and recipes |
 | `src/puente/drift.py`, `patch.py` | Format changes: detection by code, patch proposal |
 | `src/puente/connect.py` | Recipe commands |
+| `src/puente/evidence.py`, `discover.py` | Discover the target model from the warehouse |
 | `src/puente/keys.py` | Topological sort of the schema |
 | `src/puente/events.py`, `people.py`, `resolve.py` | Matching |
 | `src/puente/build.py`, `validate.py`, `report.py`, `run.py` | Output |
@@ -212,6 +228,18 @@ independent test. One removed column (the sales channel) can only be filled with
 fixed value chosen by a person, which does not recover the data: 562 box office rows
 load as `web` that way.
 
+### Discovering the target model
+
+| Measure | warehouse | with trap columns | traps and no names |
+| --- | --- | --- | --- |
+| Primary keys | 4 of 4 | 4 of 4 | 4 of 4 |
+| Relationships found, none invented | 4 of 4 | 4 of 4 | 4 of 4 |
+| Chance overlaps rejected | 3 of 3 | 10 of 10 | 10 of 10 |
+
+With the discovered schema, recipes give identical load files. These perfect scores
+come from a small, clean, synthetic warehouse with readable ID prefixes. A real one,
+with broken references or mixed ID formats, would be much harder.
+
 ## What failed
 
 - **Channel did not fit the model.** In 336 of 1,100 orders, tickets of the same order
@@ -240,6 +268,8 @@ load as `web` that way.
 
 - Only CSV files are read, no `.xlsx`. Separator and encoding are guessed by simple
   rules (the most frequent separator in the header; UTF-8, otherwise Windows-1252).
+- Discovery only accepts a relationship if every value is found, so one orphan row
+  hides it. Categories are limited to values already in the warehouse.
 - A column that is renamed and changes format at once is seen as one missing and one
   new column.
 - For a series the warehouse does not know, the whole title becomes the event name and
