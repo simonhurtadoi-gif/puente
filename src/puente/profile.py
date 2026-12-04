@@ -8,10 +8,12 @@ Run:  python src/puente/profile.py [path/to/export.csv]
 """
 
 import csv
+import io
 import json
 import re
 import sys
 from collections import Counter
+from itertools import islice
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +24,8 @@ N_EXAMPLES = 5
 N_PATTERNS = 8
 MAX_CATEGORY_VALUES = 30
 TYPE_THRESHOLD = 0.9  # share of non-empty values that must match a type
+DELIMITERS = ",;\t|"  # the first one wins a tie
+SAMPLE_RECORDS = 50  # records read to find the delimiter and the header
 
 DATE = r"(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})"
 
@@ -42,21 +46,69 @@ PROBLEM = "_problem"
 ORIGINAL = "_original_line"
 
 
-def detect_dialect(path):
-    """
-    Return (encoding, delimiter) of a CSV file.
-
-    UTF-8 if the file decodes as such, otherwise Windows-1252. The delimiter is the
-    candidate that appears most often in the header line.
-    """
+def decode(path):
+    """Return (text, encoding): UTF-8 if the file decodes as such, otherwise Windows-1252."""
     data = Path(path).read_bytes()
     try:
-        text, encoding = data.decode("utf-8-sig"), "utf-8-sig"
+        return data.decode("utf-8-sig"), "utf-8-sig"
     except UnicodeDecodeError:
-        text, encoding = data.decode("cp1252"), "cp1252"
-    header = text.split("\n", 1)[0]
-    delimiter = max(",;\t|", key=header.count)  # a comma wins ties
-    return encoding, delimiter
+        return data.decode("cp1252"), "cp1252"
+
+
+def sample(text, delimiter):
+    """The first records of the file, split on one candidate delimiter."""
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    try:
+        return list(islice(reader, SAMPLE_RECORDS))
+    except csv.Error:  # the wrong delimiter can make quotes unreadable
+        return []
+
+
+def table_shape(records):
+    """Return (share of records with the usual width, that width). One column is no table."""
+    widths = Counter(len(r) for r in records if len(r) > 1)
+    if not widths:
+        return 0, 1
+    width, count = widths.most_common(1)[0]
+    return count / len(records), width
+
+
+def find_header(records, width):
+    """
+    Position of the header record. Titles and notes above a table fill less than half
+    of its width.
+    """
+    for position, record in enumerate(records):
+        if sum(bool(cell.strip()) for cell in record) >= width / 2:
+            return position
+    return 0
+
+
+def detect_layout(path):
+    """
+    Return (encoding, delimiter, records above the header) of a CSV file.
+
+    The delimiter is the one that splits the first records into the most regular table,
+    so a title above the header cannot decide it.
+    """
+    text, encoding = decode(path)
+    delimiter = max(DELIMITERS, key=lambda d: table_shape(sample(text, d)))
+    records = sample(text, delimiter)
+    width = table_shape(records)[1]
+    skipped = find_header(records, width) if width > 1 else 0
+    return encoding, delimiter, skipped
+
+
+def detect_dialect(path):
+    """Return (encoding, delimiter) of a CSV file."""
+    return detect_layout(path)[:2]
+
+
+def lines_above_header(path):
+    """The text found above the header. It is not data, but it must be shown."""
+    _, delimiter, skipped = detect_layout(path)
+    records = sample(decode(path)[0], delimiter)[:skipped]
+    return [delimiter.join(r).strip() for r in records]
 
 
 def set_aside(header, values, delimiter):
@@ -71,9 +123,9 @@ def set_aside(header, values, delimiter):
 
 def read_rows(path):
     """Return the header and the rows of a CSV file. Malformed rows come back empty."""
-    encoding, delimiter = detect_dialect(path)
+    encoding, delimiter, skipped = detect_layout(path)
     with open(path, encoding=encoding, newline="") as f:
-        reader = csv.reader(f, delimiter=delimiter)
+        reader = islice(csv.reader(f, delimiter=delimiter), skipped, None)
         header = next(reader, [])
         rows = [dict(zip(header, values)) if len(values) == len(header)
                 else set_aside(header, values, delimiter)
@@ -199,18 +251,24 @@ def profile_column(name, values):
 def profile_csv(path):
     header, rows = read_rows(path)
     unique_rows = {tuple(row.values()) for row in rows}
-    return {
+    profile = {
         "source_file": Path(path).name,
         "row_count": len(rows),
         "exact_duplicate_rows": len(rows) - len(unique_rows),
         "columns": [profile_column(name, [row[name] or "" for row in rows]) for name in header],
     }
+    above = lines_above_header(path)
+    if above:
+        profile["lines_above_header"] = above
+    return profile
 
 
 def print_profile(profile):
     print(f"{profile['source_file']}: {profile['row_count']} rows, "
           f"{len(profile['columns'])} columns, "
           f"{profile['exact_duplicate_rows']} exact duplicate rows")
+    for line in profile.get("lines_above_header", []):
+        print(f"   skipped, above the header: {line!r}")
     for col in profile["columns"]:
         print(f"\n== {col['name']}")
         print(f"   type: {col['type']} | empty: {col['empty_pct']}% ({col['empty_count']}) "

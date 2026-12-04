@@ -69,7 +69,8 @@ def summary(records, built, mapping, checks):
     }
 
 
-def write_report(records, built, mapping, checks, warehouse, source_name, model_calls=0):
+def write_report(records, built, mapping, checks, warehouse, source_name, model_calls=0,
+                 lines_above_header=()):
     s = summary(records, built, mapping, checks)
     ok = s["checks_passed"] == s["checks_total"]
     matched_people = sum(1 for b in built["used_buyers"] if b["individual_id"])
@@ -95,6 +96,9 @@ def write_report(records, built, mapping, checks, warehouse, source_name, model_
     parts = [
         f"# Puente run report: {source_name}",
         f"**Status: {status}**",
+        "## Lines above the table\n\nNot read as data:\n\n"
+        + "\n".join(f"- {line or '(blank line)'}" for line in lines_above_header)
+        if lines_above_header else "",
         "## Rows",
         table(["Source rows", "Tickets built", "Exact duplicates removed", "Held back"],
               [[s["source_rows"], s["created"]["tickets"], s["duplicate_rows_removed"],

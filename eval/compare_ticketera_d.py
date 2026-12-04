@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TRUTH = ROOT / "data" / "ground_truth" / "ticketera_d"
 OUTPUT = ROOT / "output" / "ticketera_d"
 SOURCE = OUTPUT / "input" / "ticketera_d_export_minus1.csv"
+PROPOSAL = OUTPUT / "mapping_proposal.json"
 REMOVED_RECORD = 599  # the malformed record that was taken out of the copy
 
 
@@ -200,7 +201,8 @@ def tickets_report(truth):
                                   == n.name_key(x["attendee_name"]))
     for name, count in hits.items():
         print(f"   {name:<16}{ev.ratio(count, len(pairs))}")
-    print(f"New events in the load files: {len(new_events)} (expected 4)")
+    true_new = sum(e["action"] == "create" for e in truth["events"].values())
+    print(f"New events in the load files: {len(new_events)} (expected {true_new})")
     expected_new = sum(p["action"] == "create" for p in truth["people"].values())
     print(f"New individuals in the load files: {len(new_individuals)} (expected {expected_new})")
 
@@ -213,7 +215,7 @@ def main():
     if "--original" in sys.argv:
         SOURCE, REMOVED_RECORD = ROOT / "data" / "source" / "ticketera_d_export.csv", None
     sys.stdout.reconfigure(encoding="utf-8")
-    proposal = records.load_mapping(ROOT / "output" / "ticketera_d" / "mapping_proposal.json")
+    proposal = records.load_mapping(PROPOSAL)
     resolution = json.loads((OUTPUT / "resolution.json").read_text(encoding="utf-8"))
     truth = load_truth()
     mapping_report(proposal)

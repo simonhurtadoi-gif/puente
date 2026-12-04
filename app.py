@@ -42,6 +42,10 @@ def show_profile(profile):
     st.header("2. What is in the file")
     st.caption(f"{profile['row_count']} rows, {len(profile['columns'])} columns, "
                f"{profile['exact_duplicate_rows']} exact duplicate rows")
+    above = profile.get("lines_above_header")
+    if above:
+        st.info("Lines above the table, not read as data:\n\n"
+                + "\n".join(f"- {line or '(blank line)'}" for line in above))
     st.dataframe(
         [{"Column": c["name"], "Type": c["type"], "Empty %": c["empty_pct"],
           "Distinct": c["distinct_count"], "Examples": " | ".join(c["examples"][:3]),

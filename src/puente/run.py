@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from puente import build, keys, llm, mapping, records, report, resolve, validate, values
-from puente.profile import DEFAULT_SOURCE
+from puente.profile import DEFAULT_SOURCE, lines_above_header
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "output"
@@ -59,7 +59,7 @@ def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=O
     built = build.build(schema, source_records, resolution, warehouse, source_system)
     checks = validate.validate(schema, source_records, built, warehouse)
     text = report.write_report(source_records, built, approved_mapping, checks,
-                               warehouse, source.name, model_calls)
+                               warehouse, source.name, model_calls, lines_above_header(source))
     result = report.summary(source_records, built, approved_mapping, checks)
     result["ready_to_load"] = result["checks_passed"] == result["checks_total"]
     result["open_events"] = open_events(resolution, warehouse)
@@ -133,6 +133,8 @@ def main():
         proposal["approved"] = True  # holds for this run only
     if not proposal["approved"]:
         mapping.print_proposal(proposal)
+        for line in lines_above_header(args.source):
+            print(f"Skipped, above the header: {line!r}")
         print_unreadable(proposal, args.source)
         sys.exit("\nNothing was built. Review the mapping above, then run again with "
                  "--approve-mapping.")

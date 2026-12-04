@@ -166,7 +166,39 @@ comma was assumed and the whole export became one column, `Raport sprzedaży bil
 - Nothing about dates, categories, events or people was tested: the run never got
   that far. This file does not show whether the `ticketera_d` fixes work on new data.
 - Reproduce the comparison with `python eval/compare_ticketera_e.py`, with the code of
-  the run.
+  the run (commit `96c3996`).
+
+### After the reading fix (not blind)
+
+Only the reading changed: the separator and the header are now found from the first 50
+records, and the lines above the header are listed. The other files in `data/source/`
+and the warehouse tables are read exactly as before. The fix was written after the
+answers were opened.
+
+- The file reads as 936 records and 26 columns, with 4 lines listed above the header.
+- A new mapping was proposed (24 of 26 columns exactly right; `Nazwa wydarzenia` also
+  got `events.series`, `Data zwrotu` was left out).
+- **With that mapping the run crashes:** `orders.order_datetime is filled by several
+  columns: ['Data zakupu', 'Godzina zakupu']`. It happens before approval, while the
+  terminal checks what the code can read.
+- To measure the rest, `Godzina zakupu` was unmapped by hand and the mapping approved,
+  only to measure. Code was not changed.
+
+| Measure (run without the time column) | Result |
+| --- | --- |
+| Tickets built | 0 of 827; check failed, no load files |
+| Purchase date / event date read | 0 / 0 of 827 |
+| Channel / ticket type / status / price read | 704 / 827 / 799 / 827 of 827 |
+| Category words | 12 right, 1 not translated (`Aplikacja mobilna`), 0 wrong |
+| Rows with the right event / new events | 0 of 827 / 0 of 6 |
+| Merges with existing people: precision | 411 of 417 rows |
+| Existing people: recall | 411 of 429 rows (the 18 missed: only the name matches) |
+| New people grouped exactly right | 123 of 127 |
+| New, shares a customer's email | 0 of 6 (all merged into the customer) |
+| Possible duplicate flags pointing to the right person | 0 of 5 |
+| Rows removed as duplicates | 20: 17 of 17 exact, 2 of 14 in case or spacing, 1 repeated header |
+
+Reproduce with `python eval/compare_ticketera_e_after.py`.
 
 ## Recipes
 

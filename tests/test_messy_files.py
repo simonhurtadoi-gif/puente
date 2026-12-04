@@ -90,3 +90,24 @@ def test_a_cash_sale_is_not_a_person():
     assert build.anonymous({"name": "Barverkauf", "email": None, "phone": None})
     assert not build.anonymous({"name": "Ysel", "email": "y@x.com", "phone": None})
     assert not build.anonymous({"name": "Ysel Zorvel", "email": None, "phone": None})
+
+
+@pytest.mark.parametrize("above", [
+    "Sales report\nOrganiser: Faro, Marea\nExported: 30.11.2026 08:15\n\n",
+    "Sales report\t\t\n\t\t\n",  # a title padded to the table width
+])
+def test_titles_above_the_header_are_skipped_and_listed(tmp_path, above):
+    source = tmp_path / "x.tsv"
+    table = "a\tb\tc\n1\t2,5\t3\n4\t5,0\t6\n"
+    source.write_text(above + table, encoding="utf-8")
+    header, rows = read_rows(source)
+    assert header == ["a", "b", "c"]
+    assert rows[0] == {"a": "1", "b": "2,5", "c": "3"}
+    assert profile_csv(source)["lines_above_header"][0].startswith("Sales report")
+
+
+def test_a_header_on_the_first_line_stays_the_header(tmp_path):
+    source = tmp_path / "x.csv"
+    source.write_text("a,b,\n1,2,3\n4,5,6\n", encoding="utf-8")  # one unnamed column
+    assert read_rows(source)[0] == ["a", "b", ""]
+    assert "lines_above_header" not in profile_csv(source)
