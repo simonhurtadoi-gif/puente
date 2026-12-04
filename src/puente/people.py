@@ -236,7 +236,7 @@ def apply_model_answer(buyer, answer):
                      confidence=answer["confidence"])
 
 
-def resolve_people(records, individuals, client=None):
+def resolve_people(records, individuals, client=None, use_model=True):
     index = index_warehouse(individuals)
     buyers, cases = [], []
     for number, group in enumerate(group_buyers(records), start=1):
@@ -255,8 +255,12 @@ def resolve_people(records, individuals, client=None):
             cases.append(case_for_model(buyer, shortlist, len(candidates)))
         buyers.append(buyer)
 
-    answers = ask_model(cases, client)
+    answers = ask_model(cases, client) if use_model else {}
     for buyer in buyers:
-        if buyer["method"] == "doubtful":
+        if buyer["method"] != "doubtful":
+            continue
+        if use_model:
             apply_model_answer(buyer, answers.get(buyer["key"]))
+        else:  # stays a new person, flagged for a human to look at
+            buyer.update(method="new", reason=f"not merged, left for review: {buyer['reason']}")
     return buyers

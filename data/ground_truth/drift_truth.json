@@ -1,0 +1,34 @@
+{
+  "file": "ticketera_b_export_v2.csv",
+  "recipe_of": "ticketera_b",
+  "overall_risk": "breaking",
+  "changes": [
+    {
+      "kind": "renamed_column",
+      "column": "Email",
+      "new_name": "Correo electrónico",
+      "risk": "needs review"
+    },
+    {
+      "kind": "new_column",
+      "column": "Código promocional",
+      "risk": "compatible"
+    },
+    {
+      "kind": "format_change",
+      "column": "Fecha compra",
+      "risk": "breaking"
+    },
+    {
+      "kind": "new_category",
+      "column": "Tipo entrada",
+      "value": "Último minuto",
+      "risk": "needs review"
+    },
+    {
+      "kind": "missing_column",
+      "column": "Canal",
+      "risk": "breaking"
+    }
+  ]
+}

@@ -69,7 +69,7 @@ def summary(records, built, mapping, checks):
     }
 
 
-def write_report(records, built, mapping, checks, warehouse, source_name):
+def write_report(records, built, mapping, checks, warehouse, source_name, model_calls=0):
     s = summary(records, built, mapping, checks)
     ok = s["checks_passed"] == s["checks_total"]
     matched_people = sum(1 for b in built["used_buyers"] if b["individual_id"])
@@ -133,7 +133,13 @@ def write_report(records, built, mapping, checks, warehouse, source_name):
         f"{rules['most frequent']}; tied, so the first row's channel was used: "
         f"{rules['tie: first row']}. See `channel_review.csv`.",
         "## Mapping",
-        "Approved by a human." if mapping["approved"] else "NOT approved.",
+        "Dry run of a draft: not approved by anyone yet." if mapping.get("dry_run")
+        else "Approved by a human." if mapping["approved"] else "NOT approved.",
+        f"Model calls during this run: {model_calls}",
+        "Fields filled with a fixed value chosen by a person: "
+        + (", ".join(f"{k} = {v}" for k, v in mapping.get("constants", {}).items()) or "none"),
+        "Differences between this file and its recipe: "
+        + ("; ".join(mapping.get("drift", [])) or "none"),
         "Source columns not loaded:",
         "\n".join(f"- {m['source_column']}: {m['reason']}" for m in unmapped) or "- none",
         "Target fields with no source column: "

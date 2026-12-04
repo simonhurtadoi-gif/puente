@@ -1,29 +1,27 @@
 """
-Streamlit interface for Puente: upload, review the mapping, run, download.
+Streamlit interface for Puente: upload a file, then either load it with its recipe
+or review a new mapping, run, download and keep the recipe.
 
 Run (from the project folder):
     .\\.venv\\Scripts\\python.exe -m streamlit run app.py
 """
 
-import io
 import json
 import sys
-import zipfile
 from pathlib import Path
 
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
-from puente import keys, mapping, records, run, values  # noqa: E402
+from puente import drift, keys, mapping, records, run, values  # noqa: E402
 from puente.profile import DEFAULT_SOURCE, profile_csv  # noqa: E402
+import ui_recipes  # noqa: E402
+from ui_results import APP_OUTPUT, UNRESOLVED, run_and_show  # noqa: E402
 
-APP_OUTPUT = ROOT / "output" / "app"
 UPLOADS = APP_OUTPUT / "uploads"
 LOW_CONFIDENCE = 0.85
-UNRESOLVED = "(leave unresolved)"
-NEW_EVENT = "Create a new event"
 
 
 def choose_source():
@@ -162,90 +160,29 @@ def run_step(source, file_id, approved):
                "contact details.")
     signature = json.dumps([file_id, source_system, approved["mappings"],
                             approved["value_translations"]])
-
-    def execute(decisions):
-        with st.spinner("Matching people and events, building, validating..."):
-            result = run.run_pipeline(source, approved, source_system.strip(), APP_OUTPUT,
-                                      event_decisions=decisions)
-        st.session_state.result = (signature, result, decisions)
-
-    if st.button("Run pipeline", type="primary", disabled=not source_system.strip()):
-        execute({})
-    stored = st.session_state.get("result")
-    if not stored or stored[0] != signature:
-        return None
-    _, result, decisions = stored
-    decide_events(result["open_events"], decisions, execute)
-    return result
+    run_and_show(signature, "Run pipeline",
+                 lambda decisions: run.run_pipeline(source, approved, source_system.strip(),
+                                                    APP_OUTPUT, event_decisions=decisions),
+                 disabled=not source_system.strip())
 
 
-def decide_events(open_events, decisions, execute):
-    """Let a human settle the events that the rules left unresolved."""
-    if not open_events and not decisions:
+def load_file():
+    source = choose_source()
+    if source is None:
         return
-    st.subheader("Events that need your decision")
-    chosen = {}
-    for event in open_events:
-        labels = {f"{c['event_id']} · {c['event_name']}": c["event_id"]
-                  for c in event["candidates"]}
-        labels[NEW_EVENT] = "new"
-        answer = st.selectbox(
-            f"{' / '.join(event['source_names'])} ({event['event_date']}, "
-            f"{event['rows']} rows)", [UNRESOLVED, *labels], key=event["decision_key"])
-        st.caption(event["reason"])
-        if answer != UNRESOLVED:
-            chosen[event["decision_key"]] = labels[answer]
-    if open_events and st.button("Run again with these decisions", disabled=not chosen):
-        execute({**decisions, **chosen})
-        st.rerun()
-    if decisions:
-        st.caption(f"{len(decisions)} event decisions applied.")
-        if st.button("Undo event decisions"):
-            execute({})
-            st.rerun()
+    # Identifies the file by content, so a changed upload starts the review again.
+    file_id = f"{source.name}:{hash(source.read_bytes())}"
+    show_profile(profile_csv(source))
 
-
-def zip_results():
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(APP_OUTPUT.glob("load/*.csv")):
-            archive.write(path, f"load/{path.name}")
-        for path in sorted([*APP_OUTPUT.glob("*.csv"), APP_OUTPUT / "report.md"]):
-            archive.write(path, path.name)
-    return buffer.getvalue()
-
-
-def show_results(result):
-    """Step 5."""
-    st.header("5. Results")
-    if result["ready_to_load"] and not result["created"]["tickets"]:
-        st.warning("Nothing to load: no ticket could be built. The report below says why.")
-    elif result["ready_to_load"]:
-        st.success(f"Ready to load: {result['checks_passed']} of "
-                   f"{result['checks_total']} checks passed.")
-    else:
-        st.error(f"Validation failed ({result['checks_passed']} of "
-                 f"{result['checks_total']} checks passed). No load files were written.")
-
-    numbers = [("Source rows", result["source_rows"]),
-               ("Tickets built", result["created"]["tickets"]),
-               ("Duplicates removed", result["duplicate_rows_removed"]),
-               ("Rows held back", result["rows_held_back"])]
-    created = [("New people", result["created"]["individuals"]),
-               ("New events", result["created"]["events"]),
-               ("New orders", result["created"]["orders"]),
-               ("Mixed-channel orders", result["orders_with_channel_conflict"])]
-    for row in (numbers, created):
-        for column, (label, value) in zip(st.columns(len(row)), row):
-            column.metric(label, value)
-
-    left, right = st.columns(2)
-    left.download_button("Download all files (.zip)", zip_results(), "puente_results.zip",
-                         type="primary")
-    report_text = (APP_OUTPUT / "report.md").read_text(encoding="utf-8")
-    right.download_button("Download report (.md)", report_text, "report.md")
-    with st.expander("Full report", expanded=True):
-        st.markdown(report_text)
+    found = drift.find(source)
+    if found and not st.checkbox("Ignore the saved recipe and map this file from scratch"):
+        ui_recipes.load_with_recipe(*found, source, file_id)
+        return
+    approved = review_mapping(source, file_id)
+    if approved is None:
+        return
+    run_step(source, file_id, approved)
+    ui_recipes.offer_to_save(source, file_id, approved)
 
 
 def main():
@@ -253,22 +190,16 @@ def main():
     st.title("Puente")
     st.write("Reconcile a ticketing export into a data model with linked person, event, "
              "order and ticket IDs.")
-    try:
-        source = choose_source()
-        if source is None:
-            return
-        # Identifies the file by content, so a changed upload starts the review again.
-        file_id = f"{source.name}:{hash(source.read_bytes())}"
-        show_profile(profile_csv(source))
-        approved = review_mapping(source, file_id)
-        if approved is None:
-            return
-        result = run_step(source, file_id, approved)
-        if result:
-            show_results(result)
-    except Exception as error:  # show the real error instead of a blank page
-        st.error("This step failed.")
-        st.exception(error)
+    if "message" in st.session_state:
+        st.success(st.session_state.pop("message"))
+    load_tab, recipes_tab = st.tabs(["Load a file", "Recipes"])
+    for tab, screen in ((load_tab, load_file), (recipes_tab, ui_recipes.show_recipes)):
+        with tab:
+            try:
+                screen()
+            except Exception as error:  # show the real error instead of a blank page
+                st.error("This step failed.")
+                st.exception(error)
 
 
 main()

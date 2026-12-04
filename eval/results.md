@@ -54,6 +54,60 @@ knowledge of the code, and the fixes came after its first failure.
 - The 331 held rows are festival days written as "Day 1" while the warehouse says
   "Varios" as artist. The decisions used here pick the only candidate of each day.
 
+## Recipes
+
+Reproduce with `python eval/recipes.py --fresh`. One run, same files as above. The
+script approves each draft in a temporary folder only to measure it. Dollars are
+estimated from the logged tokens at list prices.
+
+| | ticketera_b | ticketera_c |
+| --- | --- | --- |
+| First load: model requests | 1 | 2 |
+| First load: input / output tokens | 6,053 / 1,760 | 8,093 / 1,943 |
+| First load: compile time, estimated cost | 21.5 s, about $0.06 | 19.6 s, about $0.07 |
+| Later loads: model requests | 0 | 0 |
+| Later loads: time, cost | 4.1 s, $0 | 2.0 s, $0 |
+| Columns exactly right in the recipe | 14 of 15 | 17 of 18 |
+| Tickets built by the recipe | 2,191 | 724, or 1,055 with 6 event decisions |
+
+- Results equal the mapping pipeline on both files: same tickets, events, people and
+  duplicates.
+- The later load was measured on the same file. A recipe run asks no model for any
+  file: doubtful buyers stay new and are listed for review. On `ticketera_b` that is
+  one buyer, whom the model had not merged either.
+- The model decides what columns and category words mean. Code chooses the
+  transformations and detects the formats.
+
+## Format changes
+
+Reproduce with `python eval/drift_eval.py --fresh`. `ticketera_b_export_v2.csv` is the
+platform B export with five planted changes (`scripts/generate_drift.py`). Detection
+uses code only. One run.
+
+| Planted change | Detected | Risk given (expected) |
+| --- | --- | --- |
+| `Email` renamed to `Correo electrónico` | yes | needs review (same) |
+| New column `Código promocional` | yes | compatible (same) |
+| `Fecha compra` now ISO with seconds | yes | breaking (same) |
+| New ticket type `Último minuto` | yes | needs review (same) |
+| Column `Canal` removed | yes | breaking (same) |
+
+5 of 5, and no other finding. The unchanged export has none.
+
+- The patch took 2 model requests (2,741 input and 190 output tokens, 6 s, about
+  $0.015). Code handled the rename and the date format. The model was asked whether the
+  promo code could replace the channel (no) and what `Último minuto` means (it proposed
+  none of the allowed types).
+- After approval, loading version 2 takes 0 model requests.
+- With only `channel = web` decided by a person: 2,104 tickets, 87 rows held back.
+  With `Último minuto = general` too: 2,191 tickets. Events, people and duplicates
+  match platform B. The two decisions were simulated by the script.
+- **A constant is not recovered data.** 562 rows were box office sales in the original
+  export. With the constant they load as `web`. The report names every fixed value.
+- This is not an independent test: the changes and the detector were written together.
+  A column that is renamed and also changes format would show as one missing and one
+  new column.
+
 ## Where it failed
 
 ### Mapping: one partial column

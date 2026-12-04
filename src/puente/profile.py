@@ -38,10 +38,28 @@ TYPE_RULES = [
 YES_NO = {"si", "sí", "no", "yes", "true", "false"}
 
 
+def detect_dialect(path):
+    """
+    Return (encoding, delimiter) of a CSV file.
+
+    UTF-8 if the file decodes as such, otherwise Windows-1252. The delimiter is the
+    candidate that appears most often in the header line.
+    """
+    data = Path(path).read_bytes()
+    try:
+        text, encoding = data.decode("utf-8-sig"), "utf-8-sig"
+    except UnicodeDecodeError:
+        text, encoding = data.decode("cp1252"), "cp1252"
+    header = text.split("\n", 1)[0]
+    delimiter = max(",;\t|", key=header.count)  # a comma wins ties
+    return encoding, delimiter
+
+
 def read_rows(path):
     """Return the header and the rows of a CSV file."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
+    encoding, delimiter = detect_dialect(path)
+    with open(path, encoding=encoding, newline="") as f:
+        reader = csv.DictReader(f, delimiter=delimiter)
         return reader.fieldnames, list(reader)
 
 

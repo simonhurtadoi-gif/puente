@@ -32,6 +32,19 @@ prepares the files to load.
 
 All data in this repository is synthetic, and person names are invented words.
 
+## Recipes: the model writes the connector once, code runs it
+
+The first time a platform shows up, a model proposes what its columns and category
+words mean. Code turns that into a recipe in `recipes/<platform>.json`, a person tries
+it and approves it, and from then on files of that platform load with no model at all.
+
+- A recipe is data, not code. It can only use transformations from a closed library
+  (`transforms.py`); anything else is rejected.
+- The platform is recognised from the columns and separator of the file.
+- If the format changes, code finds and grades each difference (compatible, needs
+  review, breaking). Only what changed is patched, a person approves it, and the old
+  version is kept in `recipes/history/`.
+
 ## Demo in 3 steps
 
 Tested with Python 3.15 on Windows (PowerShell). You need an Anthropic API key.
@@ -52,6 +65,11 @@ Copy-Item .env.example .env    # then paste your key after ANTHROPIC_API_KEY=
 
 **3. In the browser:** tick *Use the sample export*, propose the mapping, review it
 and the category translations, approve, run, and download the load files and the report.
+
+Then save it as a recipe: try it on the file and approve it with your name. Uploading
+the same file again loads it with no model. Upload
+`data/source/ticketera_b_export_v2.csv` to see a changed format being detected and
+patched.
 
 To try a second platform with another structure, upload
 `data/source/ticketera_c_export.csv` instead. It also asks you to translate unknown
@@ -75,6 +93,15 @@ $env:PYTHONPATH="src"
 # the second platform, kept in its own output folder
 .\.venv\Scripts\python.exe -m puente.run --source data/source/ticketera_c_export.csv --source-system ticketera_c --output output/ticketera_c --approve-mapping
 .\.venv\Scripts\python.exe eval\evaluate.py ticketera_c
+
+# recipes (compile and patch ask the model; run never does)
+.\.venv\Scripts\python.exe -m puente.connect compile data/source/ticketera_b_export.csv --source-system ticketera_b
+.\.venv\Scripts\python.exe -m puente.connect approve ticketera_b --by "Your name"
+.\.venv\Scripts\python.exe -m puente.connect run data/source/ticketera_b_export.csv
+.\.venv\Scripts\python.exe -m puente.connect patch data/source/ticketera_b_export_v2.csv
+.\.venv\Scripts\python.exe -m puente.connect approve-patch ticketera_b --by "Your name" --constant orders.channel=web
+.\.venv\Scripts\python.exe eval\recipes.py
+.\.venv\Scripts\python.exe eval\drift_eval.py
 ```
 
 ## Architecture
@@ -99,10 +126,13 @@ CSV export
 | `src/puente/llm.py` | The only place that calls a model: cache, log, checked JSON |
 | `src/puente/mapping.py`, `values.py` | Proposals: column mapping and category translations |
 | `src/puente/normalize.py`, `records.py` | Cleaning, and reading the CSV through the mapping |
+| `src/puente/transforms.py`, `recipe.py` | The closed library, and recipes |
+| `src/puente/drift.py`, `patch.py` | Format changes: detection by code, patch proposal |
+| `src/puente/connect.py` | Recipe commands |
 | `src/puente/keys.py` | Topological sort of the schema |
 | `src/puente/events.py`, `people.py`, `resolve.py` | Matching |
 | `src/puente/build.py`, `validate.py`, `report.py`, `run.py` | Output |
-| `app.py` | Streamlit interface |
+| `app.py`, `ui_recipes.py`, `ui_results.py` | Streamlit interface |
 | `eval/` | Measurement; `evaluate.py` is the only code that reads the correct answers |
 | `schema/target_schema.json` | The target model |
 
@@ -167,6 +197,21 @@ This is not an independent test: the file was written with knowledge of the code
 the fixes were made after seeing it fail. It shows what broke and that it is repaired,
 not how a third platform would do.
 
+### Recipes and format changes
+
+| Measure | Result |
+| --- | --- |
+| Model requests, first load of a platform | 1 for `ticketera_b`, 2 for `ticketera_c` (about $0.06 and $0.07) |
+| Model requests, later loads | 0 |
+| Same results as mapping every time | yes, on both |
+| Planted format changes detected and graded right | 5 of 5 |
+| Patching version 2 | 2 model requests (about $0.015), then 0 |
+
+The format changes and the detector were written together, so this is not an
+independent test. One removed column (the sales channel) can only be filled with a
+fixed value chosen by a person, which does not recover the data: 562 box office rows
+load as `web` that way.
+
 ## What failed
 
 - **Channel did not fit the model.** In 336 of 1,100 orders, tickets of the same order
@@ -193,7 +238,10 @@ not how a third platform would do.
 
 ## Limitations
 
-- Only comma-separated CSV files are read: no `.xlsx`, no semicolons.
+- Only CSV files are read, no `.xlsx`. Separator and encoding are guessed by simple
+  rules (the most frequent separator in the header; UTF-8, otherwise Windows-1252).
+- A column that is renamed and changes format at once is seen as one missing and one
+  new column.
 - For a series the warehouse does not know, the whole title becomes the event name and
   artist, and the series stays empty. Check new events before loading.
 - A venue whose words are all contained in another (of at least two words) counts as

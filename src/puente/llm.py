@@ -8,6 +8,7 @@ returns None and the caller must treat the case as unresolved.
 
 import hashlib
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -27,6 +28,8 @@ MODELS_WITH_FALLBACK = {MAPPING_MODEL}
 
 MAX_ATTEMPTS = 2
 MAX_TOKENS = 16000
+
+calls = 0  # times a model answer was asked for in this process, cached or not
 
 
 def cache_key(request):
@@ -79,6 +82,8 @@ def call_json(task, model, system, prompt, schema, validate, effort="medium", cl
     Returns the data, or None if no valid answer came back after MAX_ATTEMPTS.
     API errors (bad key, no credit, no network) are not caught: they should be seen.
     """
+    global calls
+    calls += 1
     request = {"model": model, "system": system, "prompt": prompt,
                "schema": schema, "effort": effort}
     key = cache_key(request)
@@ -95,8 +100,10 @@ def call_json(task, model, system, prompt, schema, validate, effort="medium", cl
         client = anthropic.Anthropic()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        started = time.monotonic()
         response = send(client, request)
         usage = {"served_by": response.model,
+                 "seconds": round(time.monotonic() - started, 1),
                  "input_tokens": response.usage.input_tokens,
                  "output_tokens": response.usage.output_tokens}
         try:

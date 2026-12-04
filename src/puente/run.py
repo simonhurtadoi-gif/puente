@@ -14,7 +14,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from puente import build, keys, mapping, records, report, resolve, validate, values
+from puente import build, keys, llm, mapping, records, report, resolve, validate, values
 from puente.profile import DEFAULT_SOURCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,23 +42,28 @@ def open_events(resolution, warehouse):
 
 
 def run_pipeline(source, approved_mapping, source_system=SOURCE_SYSTEM, output=OUTPUT,
-                 client=None, event_decisions=None):
+                 client=None, event_decisions=None, source_records=None, use_model=True):
     """Build, validate and write everything. Returns the summary of the run."""
     if not approved_mapping["approved"]:
         raise ValueError("the mapping has not been approved")
     source, output = Path(source), Path(output)
     schema = keys.load_schema()
     warehouse = build.load_warehouse(schema, TARGET)
-    source_records = records.load_records(approved_mapping, source)
+    if source_records is None:  # a recipe reads the file itself
+        source_records = records.load_records(approved_mapping, source)
+    calls_before = llm.calls
     resolution = resolve.resolve(source, client=client, mapping=approved_mapping,
-                                 event_decisions=event_decisions)
+                                 event_decisions=event_decisions, records=source_records,
+                                 use_model=use_model)
+    model_calls = llm.calls - calls_before
     built = build.build(schema, source_records, resolution, warehouse, source_system)
     checks = validate.validate(schema, source_records, built, warehouse)
     text = report.write_report(source_records, built, approved_mapping, checks,
-                               warehouse, source.name)
+                               warehouse, source.name, model_calls)
     result = report.summary(source_records, built, approved_mapping, checks)
     result["ready_to_load"] = result["checks_passed"] == result["checks_total"]
     result["open_events"] = open_events(resolution, warehouse)
+    result["model_calls"] = model_calls
 
     output.mkdir(parents=True, exist_ok=True)
     load_folder = output / "load"

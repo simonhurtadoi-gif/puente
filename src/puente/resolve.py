@@ -23,16 +23,17 @@ OUTPUT = ROOT / "output" / "resolution.json"
 METHODS = ["email", "phone", "model", "new", "unresolved"]
 
 
-def resolve(source=DEFAULT_SOURCE, client=None, mapping=None, event_decisions=None):
+def resolve(source=DEFAULT_SOURCE, client=None, mapping=None, event_decisions=None,
+            records=None, use_model=True):
     mapping = mapping or load_mapping()
-    records = load_records(mapping, source)
+    records = load_records(mapping, source) if records is None else records
     _, events = read_rows(TARGET / "events.csv")
     _, individuals = read_rows(TARGET / "individuals.csv")
     return {
         "source_file": Path(source).name,
         "mapping_approved": mapping["approved"],
         "events": resolve_events(records, events, event_decisions),
-        "people": resolve_people(records, individuals, client),
+        "people": resolve_people(records, individuals, client, use_model),
     }
 
 
